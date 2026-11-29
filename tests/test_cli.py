@@ -63,6 +63,16 @@ def test_cli_recall_tag_filter(tmp_path):
     assert len(out) == 1 and "bug" in out[0]["tags"]
 
 
+def test_cli_export_csv(tmp_path):
+    _run(tmp_path, "remember", "fixed login bug", "--tags", "bug,auth")
+    out = tmp_path / "out.csv"
+    r = _run(tmp_path, "export", "--out", str(out))
+    assert r.returncode == 0
+    rows = out.read_text().strip().splitlines()
+    assert rows[0] == "id,timestamp,session,text,tags"
+    assert "fixed login bug" in rows[1] and "auth;bug" in rows[1]
+
+
 def test_cli_summary_counts(tmp_path):
     _run(tmp_path, "remember", "a", "--tags", "bug")
     _run(tmp_path, "remember", "b", "--tags", "bug")

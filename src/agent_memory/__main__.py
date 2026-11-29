@@ -12,6 +12,7 @@ Override with --store PATH or AGENT_MEMORY_STORE.
 """
 
 import argparse
+import csv
 import json
 import os
 import sys
@@ -87,6 +88,24 @@ def cmd_summary(args) -> int:
     return 0
 
 
+def cmd_export(args) -> int:
+    records = store_mod.load_all(_store_path(args))
+    if args.session:
+        records = [r for r in records if r.get("session") == args.session]
+    out = open(args.out, "w", newline="", encoding="utf-8") if args.out else sys.stdout
+    try:
+        writer = csv.writer(out)
+        writer.writerow(["id", "timestamp", "session", "text", "tags"])
+        for r in records:
+            writer.writerow([r.get("id", ""), r.get("timestamp", ""),
+                             r.get("session", ""), r.get("text", ""),
+                             ";".join(r.get("tags", []))])
+    finally:
+        if args.out:
+            out.close()
+    return 0
+
+
 def cmd_forget(args) -> int:
     if store_mod.delete(_store_path(args), args.record_id):
         print(f"forgot {args.record_id}")
@@ -126,6 +145,11 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("summary", help="Counts by tag and session.")
     p.add_argument("--days", type=int, default=7)
     p.set_defaults(func=cmd_summary)
+
+    p = sub.add_parser("export", help="Export notes as CSV.")
+    p.add_argument("--out", default=None, help="Write CSV to this file (default: stdout)")
+    p.add_argument("--session", default=None)
+    p.set_defaults(func=cmd_export)
 
     p = sub.add_parser("forget", help="Delete a note by id.")
     p.add_argument("record_id")
