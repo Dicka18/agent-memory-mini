@@ -35,6 +35,18 @@ def test_cli_remember_empty_fails(tmp_path):
     assert "empty" in r.stderr
 
 
+def test_cli_recall_limit_zero_fails(tmp_path):
+    r = _run(tmp_path, "recall", "x", "--limit", "0")
+    assert r.returncode == 2
+    assert "--limit must be a positive integer" in r.stderr
+
+
+def test_cli_list_limit_negative_fails(tmp_path):
+    r = _run(tmp_path, "list", "--limit", "-1")
+    assert r.returncode == 2
+    assert "--limit must be a positive integer" in r.stderr
+
+
 def test_cli_summary_counts(tmp_path):
     _run(tmp_path, "remember", "a", "--tags", "bug")
     _run(tmp_path, "remember", "b", "--tags", "bug")
