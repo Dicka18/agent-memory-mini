@@ -5,6 +5,8 @@ import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 
 def _run(tmp_path, *args):
     store = tmp_path / "memory.jsonl"
@@ -12,6 +14,43 @@ def _run(tmp_path, *args):
         [sys.executable, "-m", "agent_memory", "--store", str(store), *args],
         capture_output=True, text=True, cwd=".",
     )
+
+
+@pytest.fixture(params=[False, True], ids=["missing-file", "zero-byte-file"])
+def empty_store_dir(tmp_path, request):
+    if request.param:
+        (tmp_path / "memory.jsonl").touch()
+    return tmp_path
+
+
+@pytest.mark.parametrize("args", [("recall", "x"), ("list",)], ids=["recall", "list"])
+def test_cli_empty_store_returns_no_records(empty_store_dir, args):
+    r = _run(empty_store_dir, *args)
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout) == []
+
+
+def test_cli_summary_empty_store(empty_store_dir):
+    r = _run(empty_store_dir, "summary")
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout)["total"] == 0
+
+
+def test_cli_forget_empty_store(empty_store_dir):
+    record_id = "a1b2c3d4"
+    r = _run(empty_store_dir, "forget", record_id)
+    assert r.returncode == 2
+    assert "no record" in r.stderr
+    assert record_id in r.stderr
+
+
+def test_cli_export_empty_store(empty_store_dir):
+    out = empty_store_dir / "out.csv"
+    r = _run(empty_store_dir, "export", "--out", str(out))
+    assert r.returncode == 0, r.stderr
+    assert out.read_text(encoding="utf-8").splitlines() == [
+        "id,timestamp,session,text,tags",
+    ]
 
 
 def test_cli_remember_recall_forget(tmp_path):
@@ -72,6 +111,24 @@ def test_cli_export_csv(tmp_path):
     rows = out.read_text().strip().splitlines()
     assert rows[0] == "id,timestamp,session,text,tags"
     assert "fixed login bug" in rows[1] and "auth;bug" in rows[1]
+
+
+def test_cli_export_jsonl(tmp_path):
+    expected = []
+    for text in ("first\nsecond line", "another note"):
+        result = _run(tmp_path, "remember", text, "--tags", "a,b", "--session", "work")
+        expected.append(json.loads(result.stdout))
+    _run(tmp_path, "remember", "personal note", "--session", "home")
+    out = tmp_path / "work.jsonl"
+    result = _run(tmp_path, "export", "--format", "jsonl", "--session", "work", "--out", str(out))
+    assert result.returncode == 0, result.stderr
+    assert [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()] == expected
+
+
+def test_cli_export_unknown_format(tmp_path):
+    result = _run(tmp_path, "export", "--format", "xml")
+    assert result.returncode == 2
+    assert "invalid choice" in result.stderr
 
 
 def test_cli_summary_counts(tmp_path):
