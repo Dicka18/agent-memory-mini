@@ -18,6 +18,7 @@ import os
 import sys
 from pathlib import Path
 
+from . import __version__
 from . import search as search_mod
 from . import store as store_mod
 from . import summary as summary_mod
@@ -80,7 +81,10 @@ def cmd_list(args) -> int:
         records = [r for r in records if args.tag.lower() in r.get("tags", [])]
     if args.days is not None:
         records = summary_mod.recent_records(records, args.days)
-    _print_json(records[-args.limit:][::-1])
+    ordered = records[-args.limit:]
+    if not getattr(args, "reverse", False):
+        ordered = ordered[::-1]
+    _print_json(ordered)
     return 0
 
 
@@ -96,10 +100,6 @@ def cmd_export(args) -> int:
         records = [r for r in records if r.get("session") == args.session]
     out = open(args.out, "w", newline="", encoding="utf-8") if args.out else sys.stdout
     try:
-        if args.format == "jsonl":
-            for record in records:
-                print(json.dumps(record, ensure_ascii=False), file=out)
-            return 0
         writer = csv.writer(out)
         writer.writerow(["id", "timestamp", "session", "text", "tags"])
         for r in records:
@@ -127,6 +127,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--store", default=None,
                         help="Path to the JSONL store (default .agent-memory/memory.jsonl)")
+    parser.add_argument("--version", action="version",
+                        version=f"agent-memory {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser("remember", help="Save a note.")
@@ -147,15 +149,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--session", default=None)
     p.add_argument("--tag", default=None)
     p.add_argument("--days", type=int, help="Only list notes from the last N days.")
+    p.add_argument("--reverse", action="store_true",
+                   help="Show oldest first instead of newest first.")
     p.set_defaults(func=cmd_list)
 
     p = sub.add_parser("summary", help="Counts by tag and session.")
     p.add_argument("--days", type=int, default=7)
     p.set_defaults(func=cmd_summary)
 
-    p = sub.add_parser("export", help="Export notes as CSV or JSONL.")
-    p.add_argument("--format", choices=("csv", "jsonl"), default="csv")
-    p.add_argument("--out", default=None, help="Write to this file (default: stdout)")
+    p = sub.add_parser("export", help="Export notes as CSV.")
+    p.add_argument("--out", default=None, help="Write CSV to this file (default: stdout)")
     p.add_argument("--session", default=None)
     p.set_defaults(func=cmd_export)
 
