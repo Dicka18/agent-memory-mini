@@ -47,6 +47,22 @@ def test_cli_list_limit_negative_fails(tmp_path):
     assert "--limit must be a positive integer" in r.stderr
 
 
+def test_cli_recall_session_filter(tmp_path):
+    _run(tmp_path, "remember", "fixed login bug", "--session", "auth")
+    _run(tmp_path, "remember", "fixed login bug", "--session", "billing")
+    r = _run(tmp_path, "recall", "login", "--session", "auth")
+    out = json.loads(r.stdout)
+    assert len(out) == 1 and out[0]["session"] == "auth"
+
+
+def test_cli_recall_tag_filter(tmp_path):
+    _run(tmp_path, "remember", "fixed login bug", "--tags", "bug,auth")
+    _run(tmp_path, "remember", "login page copy", "--tags", "copy")
+    r = _run(tmp_path, "recall", "login", "--tag", "bug")
+    out = json.loads(r.stdout)
+    assert len(out) == 1 and "bug" in out[0]["tags"]
+
+
 def test_cli_summary_counts(tmp_path):
     _run(tmp_path, "remember", "a", "--tags", "bug")
     _run(tmp_path, "remember", "b", "--tags", "bug")
