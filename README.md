@@ -1,4 +1,5 @@
 # agent-memory-mini
+
 [![CI](https://github.com/Xylos-Labs/agent-memory-mini/actions/workflows/ci.yml/badge.svg)](https://github.com/Xylos-Labs/agent-memory-mini/actions/workflows/ci.yml)
 
 Tiny file-based session memory for coding agents: remember, recall, list, summarise. No server, no API key, no GPU, no embeddings.
@@ -23,6 +24,14 @@ python -m agent_memory recall "login bug"
 python -m agent_memory list --limit 10
 python -m agent_memory list --tag bug
 
+# Recall within one session or tag only
+python -m agent_memory recall "login" --session auth
+python -m agent_memory recall "login" --tag bug
+
+# Export everything as CSV (or one session)
+python -m agent_memory export --out notes.csv
+python -m agent_memory export --session auth --out auth-notes.csv
+
 # Counts only, no invented content
 python -m agent_memory summary --days 7
 
@@ -37,6 +46,22 @@ python -m agent_memory forget a1b2c3d4
 **Recall.** Keyword search only: score is how many query words appear in the text or tags, ties break newest first. No embeddings, no LLM, so results are explainable and offline.
 
 **Summary.** Counts by tag and by session for the last N days, plus the 5 newest notes. It never invents content.
+
+## Why use it: agent handoff in 30 seconds
+
+A coding agent's context ends when the session ends. This keeps the decisions:
+
+```bash
+# End of session: save what was decided
+python -m agent_memory remember "use sqlite, not postgres, for the prototype" --tags decision,db --session auth-rework
+python -m agent_memory remember "login rate limit is 5 attempts per minute" --tags decision,auth --session auth-rework
+
+# Start of the next session: recall before you code
+python -m agent_memory recall "login" --session auth-rework
+python -m agent_memory summary --days 7
+```
+
+The file is plain JSONL, so the next agent (or you) can read it with `cat`, `grep`, or `export` it to CSV - nothing is locked in a database or a cloud account.
 
 ## Project layout
 
