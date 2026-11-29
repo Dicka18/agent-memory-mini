@@ -1,0 +1,45 @@
+"""CLI tests: run as a subprocess exactly as a user would."""
+
+import json
+import subprocess
+import sys
+
+
+def _run(tmp_path, *args):
+    store = tmp_path / "memory.jsonl"
+    return subprocess.run(
+        [sys.executable, "-m", "agent_memory", "--store", str(store), *args],
+        capture_output=True, text=True, cwd=".",
+    )
+
+
+def test_cli_remember_recall_forget(tmp_path):
+    r = _run(tmp_path, "remember", "fixed login bug", "--tags", "bug,auth")
+    assert r.returncode == 0, r.stderr
+    record = json.loads(r.stdout)
+    assert record["text"] == "fixed login bug"
+
+    r = _run(tmp_path, "recall", "login")
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout)[0]["id"] == record["id"]
+
+    r = _run(tmp_path, "forget", record["id"])
+    assert r.returncode == 0, r.stderr
+    r = _run(tmp_path, "recall", "login")
+    assert json.loads(r.stdout) == []
+
+
+def test_cli_remember_empty_fails(tmp_path):
+    r = _run(tmp_path, "remember", "   ")
+    assert r.returncode == 2
+    assert "empty" in r.stderr
+
+
+def test_cli_summary_counts(tmp_path):
+    _run(tmp_path, "remember", "a", "--tags", "bug")
+    _run(tmp_path, "remember", "b", "--tags", "bug")
+    r = _run(tmp_path, "summary", "--days", "7")
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)
+    assert out["total"] == 2
+    assert out["by_tag"] == {"bug": 2}

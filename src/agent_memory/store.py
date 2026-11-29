@@ -1,0 +1,72 @@
+"""File store: one JSON object per line (JSONL).
+
+A record is a plain dict:
+  {"id": "a1b2c3d4", "timestamp": "2026-11-29T11:30:00+00:00",
+   "session": "default", "text": "...", "tags": ["bug", "api"]}
+
+No server, no database, no API key. The file is the memory.
+"""
+
+import json
+import secrets
+from datetime import datetime, timezone
+from pathlib import Path
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _new_id() -> str:
+    return secrets.token_hex(4)
+
+
+def load_all(store_path: Path) -> list:
+    """Return all records in file order. Missing file means no records."""
+    if not store_path.exists():
+        return []
+    records = []
+    for line in store_path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        records.append(json.loads(line))
+    return records
+
+
+def append(store_path: Path, text: str, tags=None, session: str = "default") -> dict:
+    """Append one record and return it. Raises ValueError on empty text."""
+    text = (text or "").strip()
+    if not text:
+        raise ValueError("note text must not be empty")
+    record = {
+        "id": _new_id(),
+        "timestamp": _now_iso(),
+        "session": session or "default",
+        "text": text,
+        "tags": sorted({t.strip().lower() for t in (tags or []) if t.strip()}),
+    }
+    store_path.parent.mkdir(parents=True, exist_ok=True)
+    with store_path.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(record, ensure_ascii=False) + "\n")
+    return record
+
+
+def delete(store_path: Path, record_id: str) -> bool:
+    """Delete by id or unique id prefix. Returns True if one was removed."""
+    record_id = (record_id or "").strip().lower()
+    if not record_id:
+        return False
+    records = load_all(store_path)
+    kept = [r for r in records if not str(r.get("id", "")).lower().startswith(record_id)]
+    if len(kept) == len(records):
+        return False
+    # A prefix that matches more than one record is ambiguous: refuse.
+    removed = len(records) - len(kept)
+    if removed > 1:
+        return False
+    store_path.parent.mkdir(parents=True, exist_ok=True)
+    with store_path.open("w", encoding="utf-8") as f:
+        for r in kept:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    return True
