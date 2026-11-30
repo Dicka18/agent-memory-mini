@@ -184,6 +184,24 @@ def test_cli_summary_counts(tmp_path):
     assert out["by_tag"] == {"bug": 2}
 
 
+def test_cli_summary_session_filter(tmp_path):
+    _run(tmp_path, "remember", "a", "--tags", "bug", "--session", "work")
+    _run(tmp_path, "remember", "b", "--tags", "bug", "--session", "work")
+    _run(tmp_path, "remember", "c", "--tags", "copy", "--session", "home")
+    r = _run(tmp_path, "summary", "--session", "work", "--days", "7")
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)
+    assert out["total"] == 2
+    assert out["by_tag"] == {"bug": 2}
+    assert out["by_session"] == {"work": 2}
+    assert [note["text"] for note in out["latest"]] == ["b", "a"]
+    r = _run(tmp_path, "summary", "--days", "7")
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)
+    assert out["total"] == 3
+    assert out["by_session"] == {"work": 2, "home": 1}
+
+
 def test_cli_list_reverse_with_filters_and_limit(tmp_path):
     now = datetime.now(timezone.utc)
     rows = [
