@@ -86,6 +86,8 @@ def cmd_list(args) -> int:
 
 def cmd_summary(args) -> int:
     records = store_mod.load_all(_store_path(args))
+    if args.session:
+        records = [r for r in records if r.get("session") == args.session]
     _print_json(summary_mod.summarise(records, days=args.days))
     return 0
 
@@ -151,6 +153,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("summary", help="Counts by tag and session.")
     p.add_argument("--days", type=int, default=7)
+    p.add_argument("--session", default=None)
     p.set_defaults(func=cmd_summary)
 
     p = sub.add_parser("export", help="Export notes as CSV or JSONL.")
