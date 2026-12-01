@@ -212,6 +212,23 @@ def test_cli_export_unknown_format(tmp_path):
     assert "invalid choice" in result.stderr
 
 
+def test_cli_export_tag_filter(tmp_path):
+    _run(tmp_path, "remember", "fixed login bug", "--tags", "bug,auth")
+    _run(tmp_path, "remember", "login page copy", "--tags", "copy,auth")
+    out = tmp_path / "bugs.csv"
+    r = _run(tmp_path, "export", "--tag", "bug", "--out", str(out))
+    assert r.returncode == 0, r.stderr
+    rows = out.read_text().strip().splitlines()
+    assert len(rows) == 2
+    assert "fixed login bug" in rows[1]
+    out = tmp_path / "bugs.jsonl"
+    r = _run(tmp_path, "export", "--format", "jsonl", "--tag", "Bug", "--out", str(out))
+    assert r.returncode == 0, r.stderr
+    assert [json.loads(line)["text"] for line in out.read_text().splitlines()] == [
+        "fixed login bug",
+    ]
+
+
 def test_cli_summary_counts(tmp_path):
     _run(tmp_path, "remember", "a", "--tags", "bug")
     _run(tmp_path, "remember", "b", "--tags", "bug")
