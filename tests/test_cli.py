@@ -110,6 +110,26 @@ def test_cli_remember_empty_fails(tmp_path):
     assert "empty" in r.stderr
 
 
+def test_cli_forget_dry_run_leaves_record(tmp_path):
+    r = _run(tmp_path, "remember", "fixed login bug", "--tags", "bug,auth")
+    record = json.loads(r.stdout)
+    store_file = tmp_path / "memory.jsonl"
+    before = store_file.read_text(encoding="utf-8")
+    r = _run(tmp_path, "forget", record["id"], "--dry-run")
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout) == record
+    assert store_file.read_text(encoding="utf-8") == before
+    r = _run(tmp_path, "forget", record["id"])
+    assert r.returncode == 0, r.stderr
+    assert json.loads(_run(tmp_path, "recall", "login").stdout) == []
+
+
+def test_cli_forget_dry_run_missing_id_fails(tmp_path):
+    r = _run(tmp_path, "forget", "nope1234", "--dry-run")
+    assert r.returncode == 2
+    assert "no record" in r.stderr
+
+
 def test_cli_recall_limit_zero_fails(tmp_path):
     r = _run(tmp_path, "recall", "x", "--limit", "0")
     assert r.returncode == 2
