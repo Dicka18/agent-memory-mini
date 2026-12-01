@@ -176,6 +176,14 @@ def cmd_export(args) -> int:
 
 
 def cmd_forget(args) -> int:
+    if args.dry_run:
+        records = store_mod.load_all(_store_path(args))
+        record = next((r for r in records if r.get("id") == args.record_id), None)
+        if record is None:
+            print(f"error: no record with id {args.record_id}", file=sys.stderr)
+            return 2
+        _print_json(record)
+        return 0
     if store_mod.delete(_store_path(args), args.record_id):
         print(f"forgot {args.record_id}")
         return 0
@@ -247,6 +255,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("forget", help="Delete a note by id.")
     p.add_argument("record_id")
+    p.add_argument("--dry-run", action="store_true",
+                   help="Print the record that would be deleted, without deleting it.")
     p.set_defaults(func=cmd_forget)
 
     return parser
