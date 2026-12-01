@@ -10,11 +10,11 @@ import pytest
 from agent_memory import __version__
 
 
-def _run(tmp_path, *args, store_path=None):
+def _run(tmp_path, *args, store_path=None, input_text=None):
     store = store_path or tmp_path / "memory.jsonl"
     return subprocess.run(
         [sys.executable, "-m", "agent_memory", "--store", str(store), *args],
-        capture_output=True, text=True, cwd=".",
+        capture_output=True, text=True, cwd=".", input=input_text,
     )
 
 
@@ -110,6 +110,26 @@ def test_cli_remember_empty_fails(tmp_path):
     assert "empty" in r.stderr
 
 
+def test_cli_remember_stdin_saves_piped_text(tmp_path):
+    r = _run(tmp_path, "remember", "--stdin", "--tags", "bug",
+             input_text="  fixed login bug\n")
+    assert r.returncode == 0, r.stderr
+    record = json.loads(r.stdout)
+    assert record["text"] == "fixed login bug"
+    assert record["tags"] == ["bug"]
+
+
+def test_cli_remember_empty_stdin_fails(tmp_path):
+    r = _run(tmp_path, "remember", "--stdin", input_text="   \n")
+    assert r.returncode == 2
+    assert "empty" in r.stderr
+
+
+def test_cli_remember_stdin_with_text_fails(tmp_path):
+    r = _run(tmp_path, "remember", "fixed login bug", "--stdin",
+             input_text="piped text")
+    assert r.returncode == 2
+    assert "--stdin cannot be used with a text argument" in r.stderr
 def test_cli_forget_dry_run_leaves_record(tmp_path):
     r = _run(tmp_path, "remember", "fixed login bug", "--tags", "bug,auth")
     record = json.loads(r.stdout)
