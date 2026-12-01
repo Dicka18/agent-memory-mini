@@ -222,6 +222,32 @@ def test_cli_recall_rejects_non_positive_days(tmp_path, days):
     assert result.stderr.strip() == "error: --days must be a positive integer"
 
 
+def test_cli_recall_before_after_date_filters(tmp_path):
+    notes = [
+        {"id": "aaaa0001", "timestamp": "2026-11-01T09:00:00+00:00",
+         "session": "work", "text": "login on first", "tags": ["auth"]},
+        {"id": "aaaa0002", "timestamp": "2026-11-15T09:00:00+00:00",
+         "session": "work", "text": "login mid month", "tags": ["auth"]},
+        {"id": "aaaa0003", "timestamp": "2026-11-30T09:00:00+00:00",
+         "session": "work", "text": "login end of month", "tags": ["auth"]},
+    ]
+    (tmp_path / "memory.jsonl").write_text(
+        "".join(json.dumps(n) + "\n" for n in notes), encoding="utf-8")
+    r = _run(tmp_path, "recall", "login", "--after", "2026-11-01", "--before", "2026-11-30")
+    assert r.returncode == 0, r.stderr
+    assert {n["id"] for n in json.loads(r.stdout)} == {"aaaa0001", "aaaa0002", "aaaa0003"}
+    r = _run(tmp_path, "recall", "login", "--after", "2026-11-15")
+    assert {n["id"] for n in json.loads(r.stdout)} == {"aaaa0002", "aaaa0003"}
+    r = _run(tmp_path, "recall", "login", "--before", "2026-11-15")
+    assert {n["id"] for n in json.loads(r.stdout)} == {"aaaa0001", "aaaa0002"}
+
+
+def test_cli_recall_invalid_date_fails(tmp_path):
+    r = _run(tmp_path, "recall", "login", "--after", "15-11-2026")
+    assert r.returncode == 2
+    assert "--after must be a YYYY-MM-DD date" in r.stderr
+
+
 def test_cli_recall_days_keeps_filters_and_ranking(tmp_path):
     now = datetime.now(timezone.utc)
     rows = [

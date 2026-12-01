@@ -17,7 +17,7 @@ import csv
 import json
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from . import __version__
@@ -78,6 +78,12 @@ def _validate_limit(limit: int) -> bool:
     return isinstance(limit, int) and limit >= 1
 
 
+def _parse_date(value: str, flag: str) -> date | None:
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        print(f"error: {flag} must be a YYYY-MM-DD date, got {value!r}", file=sys.stderr)
+        return None
 def _filter_by_tags(records: list, tags_arg) -> list:
     """Keep only records having every listed tag (case-insensitive)."""
     wanted = {t.strip().lower() for t in (tags_arg or "").split(",") if t.strip()}
@@ -94,6 +100,15 @@ def cmd_recall(args) -> int:
     if args.days is not None and args.days < 1:
         print("error: --days must be a positive integer", file=sys.stderr)
         return 2
+    after = before = None
+    if args.after:
+        after = _parse_date(args.after, "--after")
+        if after is None:
+            return 2
+    if args.before:
+        before = _parse_date(args.before, "--before")
+        if before is None:
+            return 2
     records = store_mod.load_all(_store_path(args))
     if args.session:
         records = [r for r in records if r.get("session") == args.session]
@@ -102,6 +117,12 @@ def cmd_recall(args) -> int:
     records = _filter_by_tags(records, args.tags)
     if args.days is not None:
         records = summary_mod.recent_records(records, args.days)
+    if after is not None or before is not None:
+        def _in_range(record):
+            day = date.fromisoformat(
+                summary_mod._utc_day(summary_mod._record_timestamp(record)))
+            return (after is None or day >= after) and (before is None or day <= before)
+        records = [r for r in records if _in_range(r)]
     _print_json(search_mod.recall(records, args.query, limit=args.limit, sort=args.sort))
     return 0
 
@@ -219,6 +240,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--tag", default=None)
     p.add_argument("--tags", default=None, help="Only search notes having all of these tags.")
     p.add_argument("--days", type=int, help="Only search notes from the last N days.")
+    p.add_argument("--after", default=None, help="Only search notes on or after YYYY-MM-DD.")
+    p.add_argument("--before", default=None, help="Only search notes on or before YYYY-MM-DD.")
     p.add_argument("--sort", choices=("score", "recency"), default="score",
                    help="Order results by score (default) or recency.")
     p.set_defaults(func=cmd_recall)
