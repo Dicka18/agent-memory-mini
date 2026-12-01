@@ -138,6 +138,26 @@ def test_cli_recall_tag_filter(tmp_path):
     assert len(out) == 1 and "bug" in out[0]["tags"]
 
 
+def test_cli_list_tags_requires_all_tags(tmp_path):
+    _run(tmp_path, "remember", "fixed login bug", "--tags", "bug,auth")
+    _run(tmp_path, "remember", "login page copy", "--tags", "copy,auth")
+    _run(tmp_path, "remember", "fixed logout bug", "--tags", "bug")
+    r = _run(tmp_path, "list", "--tags", "bug,auth")
+    assert r.returncode == 0, r.stderr
+    assert [row["text"] for row in json.loads(r.stdout)] == ["fixed login bug"]
+    r = _run(tmp_path, "list", "--tags", "Bug, AUTH ")
+    assert r.returncode == 0, r.stderr
+    assert [row["text"] for row in json.loads(r.stdout)] == ["fixed login bug"]
+
+
+def test_cli_recall_tags_requires_all_tags(tmp_path):
+    _run(tmp_path, "remember", "fixed login bug", "--tags", "bug,auth")
+    _run(tmp_path, "remember", "login page copy", "--tags", "copy,auth")
+    r = _run(tmp_path, "recall", "login", "--tags", "bug,auth")
+    assert r.returncode == 0, r.stderr
+    assert [row["text"] for row in json.loads(r.stdout)] == ["fixed login bug"]
+
+
 @pytest.mark.parametrize("days", ["0", "-1"])
 def test_cli_recall_rejects_non_positive_days(tmp_path, days):
     result = _run(tmp_path, "recall", "login", "--days", days)
