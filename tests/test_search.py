@@ -24,3 +24,18 @@ def test_recall_no_match_is_empty():
 def test_recall_empty_query_is_newest_first():
     recs = [_rec("first"), _rec("second")]
     assert [r["text"] for r in search_mod.recall(recs, "", limit=2)] == ["second", "first"]
+
+
+def test_recall_sort_recency_newest_first_ignoring_score():
+    recs = [_rec("login bug fixed"), _rec("login page style")]
+    out = search_mod.recall(recs, "login bug", sort="recency")
+    assert [r["text"] for r in out] == ["login page style", "login bug fixed"]
+
+
+def test_recall_sort_score_is_default():
+    recs = [_rec("login bug fixed"), _rec("login page style")]
+    out = search_mod.recall(recs, "login bug", sort="score")
+    assert [r["text"] for r in out] == ["login bug fixed", "login page style"]
+    assert [r["text"] for r in search_mod.recall(recs, "login bug")] == [
+        "login bug fixed", "login page style",
+    ]
