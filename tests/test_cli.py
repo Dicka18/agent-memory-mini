@@ -360,3 +360,28 @@ def test_cli_sessions_empty_store(empty_store_dir):
     result = _run(empty_store_dir, "sessions")
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == {}
+
+
+def test_cli_tags_lists_most_used_first(tmp_path):
+    _run(tmp_path, "remember", "fixed login bug", "--tags", "bug,auth")
+    _run(tmp_path, "remember", "login page copy", "--tags", "copy,auth")
+    _run(tmp_path, "remember", "fixed logout bug", "--tags", "bug")
+    result = _run(tmp_path, "tags")
+    assert result.returncode == 0, result.stderr
+    assert list(json.loads(result.stdout).items()) == [
+        ("auth", 2), ("bug", 2), ("copy", 1),
+    ]
+
+
+def test_cli_tags_empty_store(empty_store_dir):
+    result = _run(empty_store_dir, "tags")
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {}
+
+
+def test_cli_tags_session_filter(tmp_path):
+    _run(tmp_path, "remember", "fixed login bug", "--tags", "bug,auth", "--session", "work")
+    _run(tmp_path, "remember", "login page copy", "--tags", "copy", "--session", "home")
+    result = _run(tmp_path, "tags", "--session", "work")
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {"auth": 1, "bug": 1}
