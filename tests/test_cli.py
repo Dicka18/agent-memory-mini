@@ -194,6 +194,18 @@ def test_cli_export_jsonl(tmp_path):
     assert [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()] == expected
 
 
+def test_cli_export_json(tmp_path):
+    expected = []
+    for text in ("first\nsecond line", "another note"):
+        result = _run(tmp_path, "remember", text, "--tags", "a,b", "--session", "work")
+        expected.append(json.loads(result.stdout))
+    _run(tmp_path, "remember", "personal note", "--session", "home")
+    out = tmp_path / "work.json"
+    result = _run(tmp_path, "export", "--format", "json", "--session", "work", "--out", str(out))
+    assert result.returncode == 0, result.stderr
+    assert json.loads(out.read_text(encoding="utf-8")) == expected
+
+
 def test_cli_export_unknown_format(tmp_path):
     result = _run(tmp_path, "export", "--format", "xml")
     assert result.returncode == 2
