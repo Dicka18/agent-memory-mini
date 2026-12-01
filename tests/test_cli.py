@@ -110,6 +110,24 @@ def test_cli_remember_empty_fails(tmp_path):
     assert "empty" in r.stderr
 
 
+def test_cli_remember_date_backdates_note(tmp_path):
+    r = _run(tmp_path, "remember", "met the client",
+             "--date", "2026-11-20T10:00:00+00:00")
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout)["timestamp"] == "2026-11-20T10:00:00+00:00"
+    r = _run(tmp_path, "list", "--days", "30")
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)
+    assert [note["text"] for note in out] == ["met the client"]
+    assert out[0]["timestamp"] == "2026-11-20T10:00:00+00:00"
+
+
+def test_cli_remember_invalid_date_fails(tmp_path):
+    r = _run(tmp_path, "remember", "met the client", "--date", "not-a-date")
+    assert r.returncode == 2
+    assert "ISO 8601" in r.stderr
+
+
 def test_cli_recall_limit_zero_fails(tmp_path):
     r = _run(tmp_path, "recall", "x", "--limit", "0")
     assert r.returncode == 2
