@@ -117,6 +117,8 @@ def cmd_export(args) -> int:
     records = store_mod.load_all(_store_path(args))
     if args.session:
         records = [r for r in records if r.get("session") == args.session]
+    if args.tag:
+        records = [r for r in records if args.tag.lower() in r.get("tags", [])]
     out = open(args.out, "w", newline="", encoding="utf-8") if args.out else sys.stdout
     try:
         if args.format == "jsonl":
@@ -190,6 +192,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--format", choices=("csv", "jsonl"), default="csv")
     p.add_argument("--out", default=None, help="Write to this file (default: stdout)")
     p.add_argument("--session", default=None)
+    p.add_argument("--tag", default=None, help="Only export notes having this tag.")
     p.set_defaults(func=cmd_export)
 
     p = sub.add_parser("forget", help="Delete a note by id.")
