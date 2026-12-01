@@ -41,9 +41,16 @@ def _print_json(obj) -> None:
 
 
 def cmd_remember(args) -> int:
+    if args.stdin and args.text is not None:
+        print("error: --stdin cannot be used with a text argument", file=sys.stderr)
+        return 2
+    text = sys.stdin.read().strip() if args.stdin else args.text
+    if text is None:
+        print("error: remember requires text or --stdin", file=sys.stderr)
+        return 2
     try:
         record = store_mod.append(
-            _store_path(args), args.text,
+            _store_path(args), text,
             tags=args.tags.split(",") if args.tags else [],
             session=args.session,
         )
@@ -157,9 +164,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_init)
 
     p = sub.add_parser("remember", help="Save a note.")
-    p.add_argument("text")
+    p.add_argument("text", nargs="?", default=None)
     p.add_argument("--tags", default="")
     p.add_argument("--session", default="default")
+    p.add_argument("--stdin", action="store_true",
+                   help="Read the note text from stdin instead of an argument.")
     p.set_defaults(func=cmd_remember)
 
     p = sub.add_parser("recall", help="Search notes by keyword.")
