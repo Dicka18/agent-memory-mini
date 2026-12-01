@@ -111,10 +111,13 @@ def cmd_list(args) -> int:
 
 
 def cmd_summary(args) -> int:
+    if args.top is not None and args.top < 1:
+        print("error: --top must be a positive integer", file=sys.stderr)
+        return 2
     records = store_mod.load_all(_store_path(args))
     if args.session:
         records = [r for r in records if r.get("session") == args.session]
-    _print_json(summary_mod.summarise(records, days=args.days))
+    _print_json(summary_mod.summarise(records, days=args.days, top=args.top))
     return 0
 
 
@@ -209,6 +212,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("summary", help="Counts by tag and session.")
     p.add_argument("--days", type=int, default=7)
     p.add_argument("--session", default=None)
+    p.add_argument("--top", type=int, default=None,
+                   help="Limit by_tag and by_session to the top N entries.")
     p.set_defaults(func=cmd_summary)
 
     p = sub.add_parser("sessions", help="List sessions and their note counts.")
