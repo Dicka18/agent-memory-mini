@@ -17,7 +17,7 @@ import csv
 import json
 import os
 import sys
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from . import __version__
@@ -42,11 +42,23 @@ def _print_json(obj) -> None:
 
 
 def cmd_remember(args) -> int:
+    timestamp = None
+    if args.date:
+        try:
+            parsed = datetime.fromisoformat(args.date)
+        except ValueError:
+            print(f"error: --date must be an ISO 8601 timestamp, got {args.date!r}",
+                  file=sys.stderr)
+            return 2
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        timestamp = parsed.isoformat()
     try:
         record = store_mod.append(
             _store_path(args), args.text,
             tags=args.tags.split(",") if args.tags else [],
             session=args.session,
+            timestamp=timestamp,
         )
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -72,6 +84,13 @@ def _parse_date(value: str, flag: str) -> date | None:
     except ValueError:
         print(f"error: {flag} must be a YYYY-MM-DD date, got {value!r}", file=sys.stderr)
         return None
+def _filter_by_tags(records: list, tags_arg) -> list:
+    """Keep only records having every listed tag (case-insensitive)."""
+    wanted = {t.strip().lower() for t in (tags_arg or "").split(",") if t.strip()}
+    if not wanted:
+        return records
+    return [r for r in records
+            if wanted <= {t.lower() for t in r.get("tags", [])}]
 
 
 def cmd_recall(args) -> int:
@@ -95,6 +114,7 @@ def cmd_recall(args) -> int:
         records = [r for r in records if r.get("session") == args.session]
     if args.tag:
         records = [r for r in records if args.tag.lower() in r.get("tags", [])]
+    records = _filter_by_tags(records, args.tags)
     if args.days is not None:
         records = summary_mod.recent_records(records, args.days)
     if after is not None or before is not None:
@@ -103,7 +123,7 @@ def cmd_recall(args) -> int:
                 summary_mod._utc_day(summary_mod._record_timestamp(record)))
             return (after is None or day >= after) and (before is None or day <= before)
         records = [r for r in records if _in_range(r)]
-    _print_json(search_mod.recall(records, args.query, limit=args.limit))
+    _print_json(search_mod.recall(records, args.query, limit=args.limit, sort=args.sort))
     return 0
 
 
@@ -116,6 +136,7 @@ def cmd_list(args) -> int:
         records = [r for r in records if r.get("session") == args.session]
     if args.tag:
         records = [r for r in records if args.tag.lower() in r.get("tags", [])]
+    records = _filter_by_tags(records, args.tags)
     if args.days is not None:
         records = summary_mod.recent_records(records, args.days)
     selected = records[-args.limit:]
@@ -124,10 +145,13 @@ def cmd_list(args) -> int:
 
 
 def cmd_summary(args) -> int:
+    if args.top is not None and args.top < 1:
+        print("error: --top must be a positive integer", file=sys.stderr)
+        return 2
     records = store_mod.load_all(_store_path(args))
     if args.session:
         records = [r for r in records if r.get("session") == args.session]
-    _print_json(summary_mod.summarise(records, days=args.days))
+    _print_json(summary_mod.summarise(records, days=args.days, top=args.top))
     return 0
 
 
@@ -137,15 +161,28 @@ def cmd_sessions(args) -> int:
     return 0
 
 
+def cmd_tags(args) -> int:
+    records = store_mod.load_all(_store_path(args))
+    if args.session:
+        records = [r for r in records if r.get("session") == args.session]
+    _print_json(summary_mod.count_tags(records))
+    return 0
+
+
 def cmd_export(args) -> int:
     records = store_mod.load_all(_store_path(args))
     if args.session:
         records = [r for r in records if r.get("session") == args.session]
+    if args.tag:
+        records = [r for r in records if args.tag.lower() in r.get("tags", [])]
     out = open(args.out, "w", newline="", encoding="utf-8") if args.out else sys.stdout
     try:
         if args.format == "jsonl":
             for record in records:
                 print(json.dumps(record, ensure_ascii=False), file=out)
+            return 0
+        if args.format == "json":
+            print(json.dumps(records, ensure_ascii=False, indent=2), file=out)
             return 0
         writer = csv.writer(out)
         writer.writerow(["id", "timestamp", "session", "text", "tags"])
@@ -160,6 +197,14 @@ def cmd_export(args) -> int:
 
 
 def cmd_forget(args) -> int:
+    if args.dry_run:
+        records = store_mod.load_all(_store_path(args))
+        record = next((r for r in records if r.get("id") == args.record_id), None)
+        if record is None:
+            print(f"error: no record with id {args.record_id}", file=sys.stderr)
+            return 2
+        _print_json(record)
+        return 0
     if store_mod.delete(_store_path(args), args.record_id):
         print(f"forgot {args.record_id}")
         return 0
@@ -184,6 +229,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("text")
     p.add_argument("--tags", default="")
     p.add_argument("--session", default="default")
+    p.add_argument("--date", default=None,
+                   help="Backdate the note, ISO 8601 timestamp (default: now).")
     p.set_defaults(func=cmd_remember)
 
     p = sub.add_parser("recall", help="Search notes by keyword.")
@@ -191,15 +238,19 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--limit", type=int, default=5)
     p.add_argument("--session", default=None)
     p.add_argument("--tag", default=None)
+    p.add_argument("--tags", default=None, help="Only search notes having all of these tags.")
     p.add_argument("--days", type=int, help="Only search notes from the last N days.")
     p.add_argument("--after", default=None, help="Only search notes on or after YYYY-MM-DD.")
     p.add_argument("--before", default=None, help="Only search notes on or before YYYY-MM-DD.")
+    p.add_argument("--sort", choices=("score", "recency"), default="score",
+                   help="Order results by score (default) or recency.")
     p.set_defaults(func=cmd_recall)
 
     p = sub.add_parser("list", help="List newest notes.")
     p.add_argument("--limit", type=int, default=10)
     p.add_argument("--session", default=None)
     p.add_argument("--tag", default=None)
+    p.add_argument("--tags", default=None, help="Only list notes having all of these tags.")
     p.add_argument("--days", type=int, help="Only list notes from the last N days.")
     p.add_argument("--reverse", action="store_true", help="Show the selected notes oldest first.")
     p.set_defaults(func=cmd_list)
@@ -207,19 +258,28 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("summary", help="Counts by tag and session.")
     p.add_argument("--days", type=int, default=7)
     p.add_argument("--session", default=None)
+    p.add_argument("--top", type=int, default=None,
+                   help="Limit by_tag and by_session to the top N entries.")
     p.set_defaults(func=cmd_summary)
 
     p = sub.add_parser("sessions", help="List sessions and their note counts.")
     p.set_defaults(func=cmd_sessions)
 
+    p = sub.add_parser("tags", help="List tags and their note counts.")
+    p.add_argument("--session", default=None)
+    p.set_defaults(func=cmd_tags)
+
     p = sub.add_parser("export", help="Export notes as CSV or JSONL.")
-    p.add_argument("--format", choices=("csv", "jsonl"), default="csv")
+    p.add_argument("--format", choices=("csv", "jsonl", "json"), default="csv")
     p.add_argument("--out", default=None, help="Write to this file (default: stdout)")
     p.add_argument("--session", default=None)
+    p.add_argument("--tag", default=None, help="Only export notes having this tag.")
     p.set_defaults(func=cmd_export)
 
     p = sub.add_parser("forget", help="Delete a note by id.")
     p.add_argument("record_id")
+    p.add_argument("--dry-run", action="store_true",
+                   help="Print the record that would be deleted, without deleting it.")
     p.set_defaults(func=cmd_forget)
 
     return parser
