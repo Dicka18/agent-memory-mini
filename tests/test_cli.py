@@ -130,6 +130,27 @@ def test_cli_recall_session_filter(tmp_path):
     assert len(out) == 1 and out[0]["session"] == "auth"
 
 
+def test_cli_recall_sort_recency(tmp_path):
+    _run(tmp_path, "remember", "login bug fixed")
+    _run(tmp_path, "remember", "login page style")
+    r = _run(tmp_path, "recall", "login bug", "--sort", "recency")
+    assert r.returncode == 0, r.stderr
+    assert [row["text"] for row in json.loads(r.stdout)] == [
+        "login page style", "login bug fixed",
+    ]
+    r = _run(tmp_path, "recall", "login bug", "--sort", "score")
+    assert r.returncode == 0, r.stderr
+    assert [row["text"] for row in json.loads(r.stdout)] == [
+        "login bug fixed", "login page style",
+    ]
+
+
+def test_cli_recall_sort_invalid_value_fails(tmp_path):
+    r = _run(tmp_path, "recall", "login", "--sort", "oldest")
+    assert r.returncode == 2
+    assert "invalid choice" in r.stderr
+
+
 def test_cli_recall_tag_filter(tmp_path):
     _run(tmp_path, "remember", "fixed login bug", "--tags", "bug,auth")
     _run(tmp_path, "remember", "login page copy", "--tags", "copy")

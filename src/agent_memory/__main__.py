@@ -79,7 +79,7 @@ def cmd_recall(args) -> int:
         records = [r for r in records if args.tag.lower() in r.get("tags", [])]
     if args.days is not None:
         records = summary_mod.recent_records(records, args.days)
-    _print_json(search_mod.recall(records, args.query, limit=args.limit))
+    _print_json(search_mod.recall(records, args.query, limit=args.limit, sort=args.sort))
     return 0
 
 
@@ -173,6 +173,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--session", default=None)
     p.add_argument("--tag", default=None)
     p.add_argument("--days", type=int, help="Only search notes from the last N days.")
+    p.add_argument("--sort", choices=("score", "recency"), default="score",
+                   help="Order results by score (default) or recency.")
     p.set_defaults(func=cmd_recall)
 
     p = sub.add_parser("list", help="List newest notes.")

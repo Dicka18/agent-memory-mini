@@ -19,8 +19,12 @@ def score_record(record: dict, query_tokens: list) -> int:
     return sum(1 for t in query_tokens if t in hay)
 
 
-def recall(records: list, query: str, limit: int = 5) -> list:
-    """Return up to `limit` records, best score first, newest first on ties."""
+def recall(records: list, query: str, limit: int = 5, sort: str = "score") -> list:
+    """Return up to `limit` records.
+
+    sort="score": best score first, newest first on ties (default).
+    sort="recency": newest first, ignoring score.
+    """
     query_tokens = tokens(query)
     scored = []
     for i, r in enumerate(records):
@@ -29,5 +33,8 @@ def recall(records: list, query: str, limit: int = 5) -> list:
     # Keep only matches when there is a query; empty query lists newest.
     if query_tokens:
         scored = [s for s in scored if s[0] > 0]
-    scored.sort(key=lambda s: (s[0], s[1]), reverse=True)
+    if sort == "recency":
+        scored.sort(key=lambda s: s[1], reverse=True)
+    else:
+        scored.sort(key=lambda s: (s[0], s[1]), reverse=True)
     return [r for _, _, r in scored[:limit]]
