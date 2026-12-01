@@ -31,6 +31,7 @@ python -m agent_memory recall "login bug"
 python -m agent_memory list --limit 10
 python -m agent_memory list --tag bug
 python -m agent_memory list --days 7
+python -m agent_memory list --after 2026-11-01 --before 2026-11-30
 python -m agent_memory list --reverse   # oldest first
 
 # List sessions and their note counts
@@ -59,6 +60,8 @@ python -m agent_memory forget a1b2c3d4
 ## How it works
 
 **Store.** Default `.agent-memory/memory.jsonl` in the current directory. Override with `--store PATH` or `AGENT_MEMORY_STORE`. Each record has `id`, `timestamp`, `session`, `text`, `tags`.
+
+**List date range.** `--after` and `--before` include their boundary dates, using each note's UTC day. Use either flag alone or both together; they combine with the other filters before `--limit` and `--reverse`.
 
 **Recall.** Keyword search only: score is how many query words appear in the text or tags, ties break newest first. No embeddings, no LLM, so results are explainable and offline.
 

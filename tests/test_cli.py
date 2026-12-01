@@ -446,6 +446,75 @@ def test_cli_list_days(tmp_path):
         assert [note["text"] for note in json.loads(result.stdout)] == expected
 
 
+@pytest.mark.parametrize("args, expected", [
+    ([], ["after", "upper", "lower", "before"]),
+    (["--after", "2026-11-01", "--before", "2026-11-30"], ["upper", "lower"]),
+    (["--after", "2026-11-01"], ["after", "upper", "lower"]),
+    (["--before", "2026-11-30"], ["upper", "lower", "before"]),
+    (["--after", "2026-12-01", "--before", "2026-11-01"], []),
+])
+def test_cli_list_date_filters_use_inclusive_utc_days(tmp_path, args, expected):
+    notes = [
+        {"id": record_id, "text": record_id, "timestamp": timestamp}
+        for record_id, timestamp in [
+            ("before", "2026-11-01T00:30:00+01:00"),
+            ("lower", "2026-10-31T23:30:00-01:00"),
+            ("upper", "2026-12-01T00:30:00+01:00"),
+            ("after", "2026-11-30T23:30:00-01:00"),
+        ]
+    ]
+    (tmp_path / "memory.jsonl").write_text(
+        "".join(json.dumps(note) + "\n" for note in notes), encoding="utf-8"
+    )
+
+    result = _run(tmp_path, "list", *args)
+    assert result.returncode == 0, result.stderr
+    assert [note["id"] for note in json.loads(result.stdout)] == expected
+
+
+@pytest.mark.parametrize("flag", ["--after", "--before"])
+@pytest.mark.parametrize("value", ["banana", "2026-02-30"])
+def test_cli_list_invalid_date_fails(tmp_path, flag, value):
+    result = _run(tmp_path, "list", flag, value)
+    assert result.returncode == 2
+    assert f"{flag} must be a YYYY-MM-DD date" in result.stderr
+    assert not (tmp_path / "memory.jsonl").exists()
+
+
+def test_cli_list_date_filters_combine_before_limit_and_reverse(tmp_path):
+    now = datetime.now(timezone.utc)
+    rows = [
+        ("before date range", 10, "work", ["bug", "auth"]),
+        ("outside days", 8, "work", ["bug", "auth"]),
+        ("outside limit", 6, "work", ["bug", "auth"]),
+        ("older match", 5, "work", ["bug", "auth"]),
+        ("another session", 4, "home", ["bug", "auth"]),
+        ("missing auth", 4, "work", ["bug"]),
+        ("missing bug", 3, "work", ["auth"]),
+        ("newest match", 3, "work", ["bug", "auth"]),
+        ("after date range", 1, "work", ["bug", "auth"]),
+    ]
+    notes = [
+        {"text": text, "timestamp": (now - timedelta(days=age)).isoformat(),
+         "session": session, "tags": tags}
+        for text, age, session, tags in rows
+    ]
+    (tmp_path / "memory.jsonl").write_text(
+        "".join(json.dumps(note) + "\n" for note in notes), encoding="utf-8"
+    )
+    filters = ["--after", (now - timedelta(days=9)).date().isoformat(),
+               "--before", (now - timedelta(days=2)).date().isoformat(),
+               "--session", "work", "--tag", "bug", "--tags", "bug,auth",
+               "--days", "7", "--limit", "2"]
+    for extra, expected in [
+        ([], ["newest match", "older match"]),
+        (["--reverse"], ["older match", "newest match"]),
+    ]:
+        result = _run(tmp_path, "list", *filters, *extra)
+        assert result.returncode == 0, result.stderr
+        assert [note["text"] for note in json.loads(result.stdout)] == expected
+
+
 def test_cli_sessions_lists_most_populated_first(tmp_path):
     for note, session in [("one note", "billing"), ("first task", "auth"), ("second task", "auth")]:
         saved = _run(tmp_path, "remember", note, "--session", session)

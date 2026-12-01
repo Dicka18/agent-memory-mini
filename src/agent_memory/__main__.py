@@ -92,6 +92,20 @@ def _parse_date(value: str, flag: str) -> date | None:
     except ValueError:
         print(f"error: {flag} must be a YYYY-MM-DD date, got {value!r}", file=sys.stderr)
         return None
+
+
+def _filter_by_date(records: list, after: date | None, before: date | None) -> list:
+    if after is None and before is None:
+        return records
+
+    def _in_range(record):
+        day = date.fromisoformat(
+            summary_mod._utc_day(summary_mod._record_timestamp(record)))
+        return (after is None or day >= after) and (before is None or day <= before)
+
+    return [r for r in records if _in_range(r)]
+
+
 def _filter_by_tags(records: list, tags_arg) -> list:
     """Keep only records having every listed tag (case-insensitive)."""
     wanted = {t.strip().lower() for t in (tags_arg or "").split(",") if t.strip()}
@@ -125,12 +139,7 @@ def cmd_recall(args) -> int:
     records = _filter_by_tags(records, args.tags)
     if args.days is not None:
         records = summary_mod.recent_records(records, args.days)
-    if after is not None or before is not None:
-        def _in_range(record):
-            day = date.fromisoformat(
-                summary_mod._utc_day(summary_mod._record_timestamp(record)))
-            return (after is None or day >= after) and (before is None or day <= before)
-        records = [r for r in records if _in_range(r)]
+    records = _filter_by_date(records, after, before)
     _print_json(search_mod.recall(records, args.query, limit=args.limit, sort=args.sort))
     return 0
 
@@ -139,6 +148,15 @@ def cmd_list(args) -> int:
     if not _validate_limit(args.limit):
         print("error: --limit must be a positive integer", file=sys.stderr)
         return 2
+    after = before = None
+    if args.after:
+        after = _parse_date(args.after, "--after")
+        if after is None:
+            return 2
+    if args.before:
+        before = _parse_date(args.before, "--before")
+        if before is None:
+            return 2
     records = store_mod.load_all(_store_path(args))
     if args.session:
         records = [r for r in records if r.get("session") == args.session]
@@ -147,6 +165,7 @@ def cmd_list(args) -> int:
     records = _filter_by_tags(records, args.tags)
     if args.days is not None:
         records = summary_mod.recent_records(records, args.days)
+    records = _filter_by_date(records, after, before)
     selected = records[-args.limit:]
     _print_json(selected if args.reverse else selected[::-1])
     return 0
@@ -309,6 +328,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("list", help="List newest notes.")
     p.add_argument("--limit", type=int, default=10)
     p.add_argument("--session", default=None)
+    p.add_argument("--after", default=None, help="Only list notes on or after YYYY-MM-DD.")
+    p.add_argument("--before", default=None, help="Only list notes on or before YYYY-MM-DD.")
     p.add_argument("--tag", default=None)
     p.add_argument("--tags", default=None, help="Only list notes having all of these tags.")
     p.add_argument("--days", type=int, help="Only list notes from the last N days.")
