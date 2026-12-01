@@ -17,6 +17,7 @@ import csv
 import json
 import os
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 from . import __version__
@@ -41,11 +42,23 @@ def _print_json(obj) -> None:
 
 
 def cmd_remember(args) -> int:
+    timestamp = None
+    if args.date:
+        try:
+            parsed = datetime.fromisoformat(args.date)
+        except ValueError:
+            print(f"error: --date must be an ISO 8601 timestamp, got {args.date!r}",
+                  file=sys.stderr)
+            return 2
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        timestamp = parsed.isoformat()
     try:
         record = store_mod.append(
             _store_path(args), args.text,
             tags=args.tags.split(",") if args.tags else [],
             session=args.session,
+            timestamp=timestamp,
         )
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -187,6 +200,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("text")
     p.add_argument("--tags", default="")
     p.add_argument("--session", default="default")
+    p.add_argument("--date", default=None,
+                   help="Backdate the note, ISO 8601 timestamp (default: now).")
     p.set_defaults(func=cmd_remember)
 
     p = sub.add_parser("recall", help="Search notes by keyword.")
