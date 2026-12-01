@@ -40,14 +40,15 @@ def initialize(store_path: Path) -> None:
     store_path.touch(exist_ok=True)
 
 
-def append(store_path: Path, text: str, tags=None, session: str = "default") -> dict:
+def append(store_path: Path, text: str, tags=None, session: str = "default",
+           timestamp: str | None = None) -> dict:
     """Append one record and return it. Raises ValueError on empty text."""
     text = (text or "").strip()
     if not text:
         raise ValueError("note text must not be empty")
     record = {
         "id": _new_id(),
-        "timestamp": _now_iso(),
+        "timestamp": timestamp or _now_iso(),
         "session": session or "default",
         "text": text,
         "tags": sorted({t.strip().lower() for t in (tags or []) if t.strip()}),

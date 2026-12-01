@@ -128,6 +128,22 @@ def test_cli_forget_dry_run_missing_id_fails(tmp_path):
     r = _run(tmp_path, "forget", "nope1234", "--dry-run")
     assert r.returncode == 2
     assert "no record" in r.stderr
+def test_cli_remember_date_backdates_note(tmp_path):
+    r = _run(tmp_path, "remember", "met the client",
+             "--date", "2026-11-20T10:00:00+00:00")
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout)["timestamp"] == "2026-11-20T10:00:00+00:00"
+    r = _run(tmp_path, "list", "--days", "30")
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)
+    assert [note["text"] for note in out] == ["met the client"]
+    assert out[0]["timestamp"] == "2026-11-20T10:00:00+00:00"
+
+
+def test_cli_remember_invalid_date_fails(tmp_path):
+    r = _run(tmp_path, "remember", "met the client", "--date", "not-a-date")
+    assert r.returncode == 2
+    assert "ISO 8601" in r.stderr
 
 
 def test_cli_recall_limit_zero_fails(tmp_path):
@@ -150,12 +166,53 @@ def test_cli_recall_session_filter(tmp_path):
     assert len(out) == 1 and out[0]["session"] == "auth"
 
 
+def test_cli_recall_sort_recency(tmp_path):
+    _run(tmp_path, "remember", "login bug fixed")
+    _run(tmp_path, "remember", "login page style")
+    r = _run(tmp_path, "recall", "login bug", "--sort", "recency")
+    assert r.returncode == 0, r.stderr
+    assert [row["text"] for row in json.loads(r.stdout)] == [
+        "login page style", "login bug fixed",
+    ]
+    r = _run(tmp_path, "recall", "login bug", "--sort", "score")
+    assert r.returncode == 0, r.stderr
+    assert [row["text"] for row in json.loads(r.stdout)] == [
+        "login bug fixed", "login page style",
+    ]
+
+
+def test_cli_recall_sort_invalid_value_fails(tmp_path):
+    r = _run(tmp_path, "recall", "login", "--sort", "oldest")
+    assert r.returncode == 2
+    assert "invalid choice" in r.stderr
+
+
 def test_cli_recall_tag_filter(tmp_path):
     _run(tmp_path, "remember", "fixed login bug", "--tags", "bug,auth")
     _run(tmp_path, "remember", "login page copy", "--tags", "copy")
     r = _run(tmp_path, "recall", "login", "--tag", "bug")
     out = json.loads(r.stdout)
     assert len(out) == 1 and "bug" in out[0]["tags"]
+
+
+def test_cli_list_tags_requires_all_tags(tmp_path):
+    _run(tmp_path, "remember", "fixed login bug", "--tags", "bug,auth")
+    _run(tmp_path, "remember", "login page copy", "--tags", "copy,auth")
+    _run(tmp_path, "remember", "fixed logout bug", "--tags", "bug")
+    r = _run(tmp_path, "list", "--tags", "bug,auth")
+    assert r.returncode == 0, r.stderr
+    assert [row["text"] for row in json.loads(r.stdout)] == ["fixed login bug"]
+    r = _run(tmp_path, "list", "--tags", "Bug, AUTH ")
+    assert r.returncode == 0, r.stderr
+    assert [row["text"] for row in json.loads(r.stdout)] == ["fixed login bug"]
+
+
+def test_cli_recall_tags_requires_all_tags(tmp_path):
+    _run(tmp_path, "remember", "fixed login bug", "--tags", "bug,auth")
+    _run(tmp_path, "remember", "login page copy", "--tags", "copy,auth")
+    r = _run(tmp_path, "recall", "login", "--tags", "bug,auth")
+    assert r.returncode == 0, r.stderr
+    assert [row["text"] for row in json.loads(r.stdout)] == ["fixed login bug"]
 
 
 @pytest.mark.parametrize("days", ["0", "-1"])
@@ -214,10 +271,39 @@ def test_cli_export_jsonl(tmp_path):
     assert [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()] == expected
 
 
+def test_cli_export_json(tmp_path):
+    expected = []
+    for text in ("first\nsecond line", "another note"):
+        result = _run(tmp_path, "remember", text, "--tags", "a,b", "--session", "work")
+        expected.append(json.loads(result.stdout))
+    _run(tmp_path, "remember", "personal note", "--session", "home")
+    out = tmp_path / "work.json"
+    result = _run(tmp_path, "export", "--format", "json", "--session", "work", "--out", str(out))
+    assert result.returncode == 0, result.stderr
+    assert json.loads(out.read_text(encoding="utf-8")) == expected
+
+
 def test_cli_export_unknown_format(tmp_path):
     result = _run(tmp_path, "export", "--format", "xml")
     assert result.returncode == 2
     assert "invalid choice" in result.stderr
+
+
+def test_cli_export_tag_filter(tmp_path):
+    _run(tmp_path, "remember", "fixed login bug", "--tags", "bug,auth")
+    _run(tmp_path, "remember", "login page copy", "--tags", "copy,auth")
+    out = tmp_path / "bugs.csv"
+    r = _run(tmp_path, "export", "--tag", "bug", "--out", str(out))
+    assert r.returncode == 0, r.stderr
+    rows = out.read_text().strip().splitlines()
+    assert len(rows) == 2
+    assert "fixed login bug" in rows[1]
+    out = tmp_path / "bugs.jsonl"
+    r = _run(tmp_path, "export", "--format", "jsonl", "--tag", "Bug", "--out", str(out))
+    assert r.returncode == 0, r.stderr
+    assert [json.loads(line)["text"] for line in out.read_text().splitlines()] == [
+        "fixed login bug",
+    ]
 
 
 def test_cli_summary_counts(tmp_path):
@@ -246,6 +332,24 @@ def test_cli_summary_session_filter(tmp_path):
     out = json.loads(r.stdout)
     assert out["total"] == 3
     assert out["by_session"] == {"work": 2, "home": 1}
+
+
+def test_cli_summary_top_limits_tag_and_session_lists(tmp_path):
+    _run(tmp_path, "remember", "a", "--tags", "bug,auth", "--session", "work")
+    _run(tmp_path, "remember", "b", "--tags", "bug", "--session", "work")
+    _run(tmp_path, "remember", "c", "--tags", "copy", "--session", "home")
+    _run(tmp_path, "remember", "d", "--tags", "docs", "--session", "other")
+    r = _run(tmp_path, "summary", "--top", "2")
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)
+    assert list(out["by_tag"].items()) == [("bug", 2), ("auth", 1)]
+    assert list(out["by_session"].items()) == [("work", 2), ("home", 1)]
+
+
+def test_cli_summary_top_zero_fails(tmp_path):
+    r = _run(tmp_path, "summary", "--top", "0")
+    assert r.returncode == 2
+    assert "--top must be a positive integer" in r.stderr
 
 
 def test_cli_list_reverse_with_filters_and_limit(tmp_path):
@@ -310,3 +414,28 @@ def test_cli_sessions_empty_store(empty_store_dir):
     result = _run(empty_store_dir, "sessions")
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == {}
+
+
+def test_cli_tags_lists_most_used_first(tmp_path):
+    _run(tmp_path, "remember", "fixed login bug", "--tags", "bug,auth")
+    _run(tmp_path, "remember", "login page copy", "--tags", "copy,auth")
+    _run(tmp_path, "remember", "fixed logout bug", "--tags", "bug")
+    result = _run(tmp_path, "tags")
+    assert result.returncode == 0, result.stderr
+    assert list(json.loads(result.stdout).items()) == [
+        ("auth", 2), ("bug", 2), ("copy", 1),
+    ]
+
+
+def test_cli_tags_empty_store(empty_store_dir):
+    result = _run(empty_store_dir, "tags")
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {}
+
+
+def test_cli_tags_session_filter(tmp_path):
+    _run(tmp_path, "remember", "fixed login bug", "--tags", "bug,auth", "--session", "work")
+    _run(tmp_path, "remember", "login page copy", "--tags", "copy", "--session", "home")
+    result = _run(tmp_path, "tags", "--session", "work")
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {"auth": 1, "bug": 1}
