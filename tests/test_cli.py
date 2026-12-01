@@ -228,6 +228,24 @@ def test_cli_summary_session_filter(tmp_path):
     assert out["by_session"] == {"work": 2, "home": 1}
 
 
+def test_cli_summary_top_limits_tag_and_session_lists(tmp_path):
+    _run(tmp_path, "remember", "a", "--tags", "bug,auth", "--session", "work")
+    _run(tmp_path, "remember", "b", "--tags", "bug", "--session", "work")
+    _run(tmp_path, "remember", "c", "--tags", "copy", "--session", "home")
+    _run(tmp_path, "remember", "d", "--tags", "docs", "--session", "other")
+    r = _run(tmp_path, "summary", "--top", "2")
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)
+    assert list(out["by_tag"].items()) == [("bug", 2), ("auth", 1)]
+    assert list(out["by_session"].items()) == [("work", 2), ("home", 1)]
+
+
+def test_cli_summary_top_zero_fails(tmp_path):
+    r = _run(tmp_path, "summary", "--top", "0")
+    assert r.returncode == 2
+    assert "--top must be a positive integer" in r.stderr
+
+
 def test_cli_list_reverse_with_filters_and_limit(tmp_path):
     now = datetime.now(timezone.utc)
     rows = [
