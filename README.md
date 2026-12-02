@@ -88,6 +88,9 @@ python -m agent_memory remember "3" --policy-key login.rate_limit --scope mobile
 
 # Ask what the limit was for mobile on Dec 11 (answer: 5, change not yet effective)
 python -m agent_memory resolve login.rate_limit --at 2026-12-11 --scope mobile
+
+# Ask what the limit was for mobile on Dec 12 (answer: 3, change now effective)
+python -m agent_memory resolve login.rate_limit --at 2026-12-12 --scope mobile
 ```
 
 ## How it works
