@@ -27,6 +27,9 @@ python -m agent_memory remember "fixed login bug" --tags bug,auth
 # Find it later by keyword (text + tags, best match first)
 python -m agent_memory recall "login bug"
 
+# Match a phrase in note text, ignoring case (newest match first)
+python -m agent_memory recall --exact "login bug"
+
 # Newest notes, or filtered
 python -m agent_memory list --limit 10
 python -m agent_memory list --tag bug
@@ -63,7 +66,7 @@ python -m agent_memory forget a1b2c3d4
 
 **List date range.** `--after` and `--before` include their boundary dates, using each note's UTC day. Use either flag alone or both together; they combine with the other filters before `--limit` and `--reverse`.
 
-**Recall.** Keyword search only: score is how many query words appear in the text or tags, ties break newest first. No embeddings, no LLM, so results are explainable and offline.
+**Recall.** By default, score is how many query words appear in the text or tags, ties break newest first. With `--exact`, the whole query must appear in the note text, ignoring case but preserving punctuation and whitespace. Tags do not count as phrase matches. Exact matches have equal scores and appear newest first with either `--sort` mode; an empty query lists newest notes. All existing filters and `--limit` still apply. No embeddings, no LLM, so results are explainable and offline.
 
 **Summary.** Counts by tag, by session and by UTC day for the last N days (default 7), plus the 5 newest notes. It never invents content.
 
