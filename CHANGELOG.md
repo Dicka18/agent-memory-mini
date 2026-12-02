@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Look up one decision at a point in time with `agent-memory resolve` (#104).
+- Record decision fields on `remember` with `--policy-key`, `--scope`, `--effective-from`, `--valid-until`, and `--supersedes` (#104).
 - Filter exported notes to a rolling window with `export --days` (#76).
 - Search note text for a case-insensitive exact phrase with `recall --exact` (#77).
 - Filter `list` by an inclusive UTC date range with `--after` and `--before` (#75).

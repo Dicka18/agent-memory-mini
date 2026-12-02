@@ -8,6 +8,7 @@ Usage:
   python -m agent_memory count
   python -m agent_memory sessions
   python -m agent_memory forget a1b2c3d4
+  python -m agent_memory resolve login.rate_limit --at 2026-12-12 --scope mobile
 
 Store: JSONL, default .agent-memory/memory.jsonl in the current directory.
 Override with --store PATH or AGENT_MEMORY_STORE.
@@ -22,6 +23,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 from . import __version__
+from . import resolve as resolve_mod
 from . import search as search_mod
 from . import store as store_mod
 from . import summary as summary_mod
@@ -40,6 +42,20 @@ def _store_path(args) -> Path:
 
 def _print_json(obj) -> None:
     print(json.dumps(obj, indent=2, ensure_ascii=False))
+
+
+def _parse_moment(value: str, flag: str) -> str | None:
+    """Parse an ISO 8601 datetime or YYYY-MM-DD date (midnight UTC).
+
+    Returns a normalised ISO 8601 string, or None after printing an error.
+    """
+    try:
+        moment = resolve_mod._parse_moment(value)
+    except ValueError:
+        print(f"error: {flag} must be an ISO 8601 datetime or YYYY-MM-DD date, "
+              f"got {value!r}", file=sys.stderr)
+        return None
+    return moment.isoformat()
 
 
 def cmd_remember(args) -> int:
@@ -61,17 +77,61 @@ def cmd_remember(args) -> int:
         if parsed.tzinfo is None:
             parsed = parsed.replace(tzinfo=timezone.utc)
         timestamp = parsed.isoformat()
+    decision = any([args.policy_key, args.scope, args.effective_from,
+                    args.valid_until, args.supersedes])
+    if decision and not args.policy_key:
+        print("error: --scope, --effective-from, --valid-until and --supersedes "
+              "need --policy-key", file=sys.stderr)
+        return 2
+    effective_from = valid_until = None
+    if args.effective_from:
+        effective_from = _parse_moment(args.effective_from, "--effective-from")
+        if effective_from is None:
+            return 2
+    if args.valid_until:
+        valid_until = _parse_moment(args.valid_until, "--valid-until")
+        if valid_until is None:
+            return 2
+    supersedes = None
+    if args.supersedes:
+        target = store_mod.find(_store_path(args), args.supersedes)
+        if target is None:
+            print(f"error: no unique note with id {args.supersedes!r}",
+                  file=sys.stderr)
+            return 2
+        supersedes = target["id"]
     try:
         record = store_mod.append(
             _store_path(args), text,
             tags=args.tags.split(",") if args.tags else [],
             session=args.session,
             timestamp=timestamp,
+            policy_key=args.policy_key,
+            scope=args.scope,
+            effective_from=effective_from,
+            valid_until=valid_until,
+            supersedes=supersedes,
         )
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     _print_json(record)
+    return 0
+
+
+def cmd_resolve(args) -> int:
+    at = as_of = None
+    if args.at:
+        at = _parse_moment(args.at, "--at")
+        if at is None:
+            return 2
+    if args.as_of:
+        as_of = _parse_moment(args.as_of, "--as-of")
+        if as_of is None:
+            return 2
+    records = store_mod.load_all(_store_path(args))
+    _print_json(resolve_mod.resolve(records, args.policy_key, at=at,
+                                   scope=args.scope, as_of=as_of))
     return 0
 
 
@@ -325,7 +385,27 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Read the note text from stdin instead of an argument.")
     p.add_argument("--date", default=None,
                    help="Backdate the note, ISO 8601 timestamp (default: now).")
+    p.add_argument("--policy-key", default=None,
+                   help="Mark the note as a decision, e.g. login.rate_limit.")
+    p.add_argument("--scope", default=None,
+                   help="Which app the decision applies to, e.g. mobile, web, all.")
+    p.add_argument("--effective-from", default=None,
+                   help="When the decision takes effect, ISO 8601 datetime or date.")
+    p.add_argument("--valid-until", default=None,
+                   help="When the decision stops applying, ISO 8601 datetime or date.")
+    p.add_argument("--supersedes", default=None,
+                   help="ID or unique prefix of the note this decision replaces.")
     p.set_defaults(func=cmd_remember)
+
+    p = sub.add_parser("resolve", help="Look up one decision at a point in time.")
+    p.add_argument("policy_key", help="Decision to look up, e.g. login.rate_limit.")
+    p.add_argument("--at", default=None,
+                   help="Time the question is about, ISO 8601 datetime or date.")
+    p.add_argument("--scope", default="all",
+                   help="Which app the question is about (default: all).")
+    p.add_argument("--as-of", default=None,
+                   help="Knowledge cutoff: only evidence recorded by this time counts.")
+    p.set_defaults(func=cmd_resolve)
 
     p = sub.add_parser("recall", help="Search notes by keyword or exact phrase.")
     p.add_argument("query")

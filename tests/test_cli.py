@@ -796,3 +796,158 @@ def test_cli_count_session_and_tag_filters(tmp_path):
     result = _run(tmp_path, "count", "--session", "home", "--tag", "auth")
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == {"count": 0}
+
+
+def _login_decision_store(tmp_path):
+    """Store file for the login-limit scenarios: limit 5 for all apps, and a
+    notice received Dec 10 that makes the mobile limit 3 from Dec 12."""
+    original = {"id": "aaaa0001", "timestamp": "2026-12-01T00:00:00+00:00",
+                "recorded_at": "2026-12-01T00:00:00+00:00", "session": "default",
+                "text": "5", "tags": [], "policy_key": "login.rate_limit",
+                "scope": "all", "effective_from": "2026-12-01T00:00:00+00:00"}
+    notice = {"id": "aaaa0002", "timestamp": "2026-12-10T00:00:00+00:00",
+              "recorded_at": "2026-12-10T00:00:00+00:00", "session": "default",
+              "text": "3", "tags": [], "policy_key": "login.rate_limit",
+              "scope": "mobile", "effective_from": "2026-12-12T00:00:00+00:00"}
+    store = tmp_path / "memory.jsonl"
+    store.write_text("\n".join(json.dumps(r) for r in (original, notice)) + "\n",
+                     encoding="utf-8")
+    return store
+
+
+def test_cli_remember_decision_fields(tmp_path):
+    result = _run(tmp_path, "remember", "login limit 3 per minute",
+                  "--policy-key", "login.rate_limit", "--scope", "mobile",
+                  "--effective-from", "2026-12-12",
+                  "--valid-until", "2026-12-31")
+    assert result.returncode == 0, result.stderr
+    record = json.loads(result.stdout)
+    assert record["policy_key"] == "login.rate_limit"
+    assert record["scope"] == "mobile"
+    assert record["effective_from"] == "2026-12-12T00:00:00+00:00"
+    assert record["valid_until"] == "2026-12-31T00:00:00+00:00"
+    assert record["recorded_at"]
+    assert record["timestamp"] == record["recorded_at"]
+
+
+def test_cli_remember_date_does_not_change_recorded_at(tmp_path):
+    result = _run(tmp_path, "remember", "old login note",
+                  "--date", "2026-01-01T00:00:00+00:00")
+    assert result.returncode == 0, result.stderr
+    record = json.loads(result.stdout)
+    assert record["timestamp"] == "2026-01-01T00:00:00+00:00"
+    recorded = datetime.fromisoformat(record["recorded_at"])
+    assert abs((datetime.now(timezone.utc) - recorded).total_seconds()) < 60
+
+
+def test_cli_remember_decision_flags_need_policy_key(tmp_path):
+    result = _run(tmp_path, "remember", "login limit 3 per minute",
+                  "--scope", "mobile")
+    assert result.returncode == 2
+    assert "need --policy-key" in result.stderr
+
+
+def test_cli_remember_bad_effective_from_fails(tmp_path):
+    result = _run(tmp_path, "remember", "login limit 3 per minute",
+                  "--policy-key", "login.rate_limit",
+                  "--effective-from", "not-a-date")
+    assert result.returncode == 2
+    assert "--effective-from" in result.stderr
+
+
+def test_cli_remember_supersedes(tmp_path):
+    first = _run(tmp_path, "remember", "login limit 5 per minute",
+                 "--policy-key", "login.rate_limit")
+    assert first.returncode == 0, first.stderr
+    first_id = json.loads(first.stdout)["id"]
+
+    unknown = _run(tmp_path, "remember", "login limit 3 per minute",
+                   "--policy-key", "login.rate_limit", "--scope", "mobile",
+                   "--supersedes", "deadbeef")
+    assert unknown.returncode == 2
+    assert "no unique note with id" in unknown.stderr
+
+    second = _run(tmp_path, "remember", "login limit 3 per minute",
+                  "--policy-key", "login.rate_limit", "--scope", "mobile",
+                  "--supersedes", first_id[:4])
+    assert second.returncode == 0, second.stderr
+    assert json.loads(second.stdout)["supersedes"] == first_id
+
+
+def test_cli_resolve_login_scenarios(tmp_path):
+    _login_decision_store(tmp_path)
+
+    # 1. Mobile at Dec 11: notice received, change not yet effective.
+    result = _run(tmp_path, "resolve", "login.rate_limit",
+                  "--at", "2026-12-11", "--scope", "mobile",
+                  "--as-of", "2026-12-15")
+    assert result.returncode == 0, result.stderr
+    out = json.loads(result.stdout)
+    assert out["status"] == "resolved"
+    assert out["value"] == "5"
+    assert out["source_id"] == "aaaa0001"
+
+    # 2. Mobile at Dec 12: new notice applies.
+    result = _run(tmp_path, "resolve", "login.rate_limit",
+                  "--at", "2026-12-12", "--scope", "mobile",
+                  "--as-of", "2026-12-15")
+    assert result.returncode == 0, result.stderr
+    out = json.loads(result.stdout)
+    assert out["status"] == "resolved"
+    assert out["value"] == "3"
+    assert out["source_id"] == "aaaa0002"
+
+    # 3. Web at Dec 12: original note still applies.
+    result = _run(tmp_path, "resolve", "login.rate_limit",
+                  "--at", "2026-12-12", "--scope", "web",
+                  "--as-of", "2026-12-15")
+    assert result.returncode == 0, result.stderr
+    out = json.loads(result.stdout)
+    assert out["status"] == "resolved"
+    assert out["value"] == "5"
+    assert out["source_id"] == "aaaa0001"
+
+    # 4. As of Dec 9, mobile at Dec 12: only the original note was known.
+    result = _run(tmp_path, "resolve", "login.rate_limit",
+                  "--at", "2026-12-12", "--scope", "mobile",
+                  "--as-of", "2026-12-09")
+    assert result.returncode == 0, result.stderr
+    out = json.loads(result.stdout)
+    assert out["status"] == "resolved"
+    assert out["value"] == "5"
+    assert out["source_id"] == "aaaa0001"
+
+
+def test_cli_resolve_insufficient_evidence_and_bad_date(tmp_path):
+    _login_decision_store(tmp_path)
+
+    result = _run(tmp_path, "resolve", "login.timeout",
+                  "--at", "2026-12-12", "--as-of", "2026-12-15")
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["status"] == "insufficient_evidence"
+
+    result = _run(tmp_path, "resolve", "login.rate_limit",
+                  "--at", "not-a-date")
+    assert result.returncode == 2
+    assert "--at" in result.stderr
+
+
+def test_cli_resolve_round_trip(tmp_path):
+    _run(tmp_path, "remember", "5", "--policy-key", "login.rate_limit",
+         "--effective-from", "2026-01-01")
+    _run(tmp_path, "remember", "3", "--policy-key", "login.rate_limit",
+         "--scope", "mobile", "--effective-from", "2026-02-01")
+
+    result = _run(tmp_path, "resolve", "login.rate_limit",
+                  "--at", "2026-06-01", "--scope", "mobile")
+    assert result.returncode == 0, result.stderr
+    out = json.loads(result.stdout)
+    assert out["status"] == "resolved"
+    assert out["value"] == "3"
+
+    result = _run(tmp_path, "resolve", "login.rate_limit",
+                  "--at", "2026-06-01", "--scope", "web")
+    assert result.returncode == 0, result.stderr
+    out = json.loads(result.stdout)
+    assert out["status"] == "resolved"
+    assert out["value"] == "5"

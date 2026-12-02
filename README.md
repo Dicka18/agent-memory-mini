@@ -80,6 +80,14 @@ python -m agent_memory forget --before 2026-11-30 --dry-run
 
 # Delete by id (or unique prefix)
 python -m agent_memory forget a1b2c3d4
+
+# Record a decision with when it was received and when it takes effect
+python -m agent_memory remember "5" --policy-key login.rate_limit --scope all
+python -m agent_memory remember "3" --policy-key login.rate_limit --scope mobile \
+  --effective-from 2026-12-12
+
+# Ask what the limit was for mobile on Dec 11 (answer: 5, change not yet effective)
+python -m agent_memory resolve login.rate_limit --at 2026-12-11 --scope mobile
 ```
 
 ## How it works
@@ -91,6 +99,8 @@ python -m agent_memory forget a1b2c3d4
 **Recall.** By default, score is how many query words appear in the text or tags, ties break newest first. With `--exact`, the whole query must appear in the note text, ignoring case but preserving punctuation and whitespace. Tags do not count as phrase matches. Exact matches have equal scores and appear newest first with either `--sort` mode; an empty query lists newest notes. All existing filters and `--limit` still apply. No embeddings, no LLM, so results are explainable and offline.
 
 **Summary.** Counts by tag, by session and by UTC day for the last N days (default 7), plus the 5 newest notes. It never invents content.
+
+**Resolve.** `resolve <policy_key>` answers "what did we know on this date, for this app, at that time?" A decision note carries `recorded_at` (set automatically when the note is stored, never changed by `remember --date`), `effective_from` (when it takes effect, defaults to `recorded_at`), an optional `valid_until`, a `scope` (`mobile`, `web`, or `all`), and an optional `supersedes` id. `resolve` only trusts notes with these fields, picks the applicable note with the latest `effective_from`, and returns its text plus `source_id`. `--as-of` limits the evidence to what was recorded by that time. If two applicable notes conflict it returns `ambiguous` with both notes; if none applies it returns `insufficient_evidence`.
 
 ## Why use it: agent handoff in 30 seconds
 
