@@ -2,7 +2,12 @@
 
 A record is a plain dict:
   {"id": "a1b2c3d4", "timestamp": "2026-11-29T11:30:00+00:00",
+   "recorded_at": "2026-11-29T11:30:00+00:00",
    "session": "default", "text": "...", "tags": ["bug", "api"]}
+
+`recorded_at` is always set to the moment the note was stored. A decision
+note may also carry `policy_key`, `scope`, `effective_from`, `valid_until`,
+and `supersedes` (see resolve.py).
 
 No server, no database, no API key. The file is the memory.
 """
@@ -41,18 +46,41 @@ def initialize(store_path: Path) -> None:
 
 
 def append(store_path: Path, text: str, tags=None, session: str = "default",
-           timestamp: str | None = None) -> dict:
-    """Append one record and return it. Raises ValueError on empty text."""
+           timestamp: str | None = None, policy_key: str | None = None,
+           scope: str | None = None, effective_from: str | None = None,
+           valid_until: str | None = None, supersedes: str | None = None) -> dict:
+    """Append one record and return it. Raises ValueError on empty text.
+
+    `recorded_at` is always set to now: it is when the evidence was actually
+    received, so `--date` (which only backdates `timestamp`) never changes
+    it. Decision fields are stored only when supplied; `effective_from`
+    defaults to `recorded_at` and `scope` defaults to "all" for a decision
+    note.
+    """
     text = (text or "").strip()
     if not text:
         raise ValueError("note text must not be empty")
+    recorded_at = _now_iso()
     record = {
         "id": _new_id(),
-        "timestamp": timestamp or _now_iso(),
+        "timestamp": timestamp or recorded_at,
+        "recorded_at": recorded_at,
         "session": session or "default",
         "text": text,
         "tags": sorted({t.strip().lower() for t in (tags or []) if t.strip()}),
     }
+    if policy_key:
+        record["policy_key"] = policy_key.strip()
+        record["scope"] = (scope or "all").strip().lower()
+        record["effective_from"] = effective_from or recorded_at
+        if valid_until:
+            record["valid_until"] = valid_until
+        if supersedes:
+            record["supersedes"] = supersedes
+    store_path.parent.mkdir(parents=True, exist_ok=True)
+    with store_path.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(record, ensure_ascii=False) + "\n")
+    return record
     store_path.parent.mkdir(parents=True, exist_ok=True)
     with store_path.open("a", encoding="utf-8") as f:
         f.write(json.dumps(record, ensure_ascii=False) + "\n")
