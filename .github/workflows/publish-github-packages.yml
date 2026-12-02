@@ -18,12 +18,12 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install build
-        run: pip install build
+      - name: Install build and twine
+        run: pip install build twine
       - name: Build
         run: python -m build
       - name: Publish to GitHub Packages
-        uses: pypa/gh-action-pypi-publish@release/v1
-        with:
-          repository-url: https://upload.pypi.pkg.github.com/Xylos-Labs
-          password: ${{ secrets.GITHUB_TOKEN }}
+        env:
+          TWINE_USERNAME: __token__
+          TWINE_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        run: python -m twine upload --repository-url https://upload.pypi.pkg.github.com/Xylos-Labs dist/*
