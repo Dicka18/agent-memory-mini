@@ -15,7 +15,7 @@ def _run(tmp_path, *args, store_path=None, input_text=None):
     store = store_path or tmp_path / "memory.jsonl"
     return subprocess.run(
         [sys.executable, "-m", "agent_memory", "--store", str(store), *args],
-        capture_output=True, text=True, cwd=".", input=input_text,
+        capture_output=True, text=True, cwd=".", input=input_text, check=False,
     )
 
 
