@@ -285,24 +285,26 @@ def cmd_export(args) -> int:
         records = [r for r in records if args.tag.lower() in r.get("tags", [])]
     if args.days is not None:
         records = summary_mod.recent_records(records, args.days)
-    out = open(args.out, "w", newline="", encoding="utf-8") if args.out else sys.stdout
-    try:
-        if args.format == "jsonl":
-            for record in records:
-                print(json.dumps(record, ensure_ascii=False), file=out)
-            return 0
-        if args.format == "json":
-            print(json.dumps(records, ensure_ascii=False, indent=2), file=out)
-            return 0
-        writer = csv.writer(out)
-        writer.writerow(["id", "timestamp", "session", "text", "tags"])
-        for r in records:
-            writer.writerow([r.get("id", ""), r.get("timestamp", ""),
-                             r.get("session", ""), r.get("text", ""),
-                             ";".join(r.get("tags", []))])
-    finally:
-        if args.out:
-            out.close()
+    if args.out:
+        with open(args.out, "w", newline="", encoding="utf-8") as out:
+            return _export_records(args, records, out)
+    return _export_records(args, records, sys.stdout)
+
+
+def _export_records(args, records, out) -> int:
+    if args.format == "jsonl":
+        for record in records:
+            print(json.dumps(record, ensure_ascii=False), file=out)
+        return 0
+    if args.format == "json":
+        print(json.dumps(records, ensure_ascii=False, indent=2), file=out)
+        return 0
+    writer = csv.writer(out)
+    writer.writerow(["id", "timestamp", "session", "text", "tags"])
+    for r in records:
+        writer.writerow([r.get("id", ""), r.get("timestamp", ""),
+                         r.get("session", ""), r.get("text", ""),
+                         ";".join(r.get("tags", []))])
     return 0
 
 

@@ -31,8 +31,8 @@ def load_all(store_path: Path) -> list:
     if not store_path.exists():
         return []
     records = []
-    for line in store_path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
+    for raw_line in store_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
         if not line:
             continue
         records.append(json.loads(line))
@@ -77,10 +77,6 @@ def append(store_path: Path, text: str, tags=None, session: str = "default",
             record["valid_until"] = valid_until
         if supersedes:
             record["supersedes"] = supersedes
-    store_path.parent.mkdir(parents=True, exist_ok=True)
-    with store_path.open("a", encoding="utf-8") as f:
-        f.write(json.dumps(record, ensure_ascii=False) + "\n")
-    return record
     store_path.parent.mkdir(parents=True, exist_ok=True)
     with store_path.open("a", encoding="utf-8") as f:
         f.write(json.dumps(record, ensure_ascii=False) + "\n")

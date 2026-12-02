@@ -21,8 +21,13 @@ No server, API key, or GPU is needed.
 3. Run the checks before opening the PR:
 
    ```bash
-   python -m pytest -q
+   python -m pytest -q --cov=agent_memory --cov-report=term-missing
+   python -m ruff check src tests
+   python -m mypy src
    ```
+
+   Coverage must stay at or above 90% (`fail_under = 90` in `pyproject.toml`).
+   The coverage run measures the CLI subprocesses too, via `tests/conftest.py`.
 
 4. Open the PR against `main`. Describe what changed, why, and the measured results.
 

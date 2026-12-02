@@ -22,6 +22,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Read one note by ID or unique prefix with `agent-memory show` (#74).
 - Document a session-handoff example, recall filters, and export in the README (#25).
 
+### Changed
+
+- Add ruff, mypy, and pytest-cov to the dev extra; CI quality gates now run lint, type checks, and coverage with a 90% fail-under threshold.
+- Measure coverage in the CLI subprocesses too, so `__main__.py` is covered by `pytest --cov`.
+
+### Fixed
+
+- Remove dead code after `return` in `store.append()` (the file-write block repeated verbatim below the return).
+- Fix `for` loop variable reuse in `store.load_all()` (PLW2901).
+- Write export output with a context manager in `cmd_export()` (SIM115).
+- Pass explicit `check=False` to `subprocess.run` in the CLI test helper (PLW1510).
+- Remove an unused `pathlib.Path` import in `tests/test_store.py` (F401).
+
 ## [0.1.0] - 2026-11-29
 
 ### Added
