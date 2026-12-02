@@ -12,10 +12,20 @@ Built by [Xylos Labs](https://github.com/Xylos-Labs) as an open-source, reproduc
 
 ## Quick start
 
+Install from PyPI:
+
+```bash
+pip install agent-memory-mini
+```
+
+Or install from source for development:
+
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
+```
 
+```bash
 # Create the store (optional: `remember` creates it on first use)
 python -m agent_memory init
 
