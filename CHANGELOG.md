@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-03
+
 ### Fixed
 
 - Reject non-positive `--days` on `list` and `summary` with the same error and exit code as `recall` and `export` (#103).
@@ -68,6 +70,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Validate that `recall --limit` and `list --limit` are positive integers (#21).
 - Run the test suite in CI on Python 3.10, 3.11, and 3.12 (#22).
 
-[Unreleased]: https://github.com/Xylos-Labs/agent-memory-mini/compare/v0.2.0...main
+[Unreleased]: https://github.com/Xylos-Labs/agent-memory-mini/compare/v0.3.0...main
+[0.3.0]: https://github.com/Xylos-Labs/agent-memory-mini/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Xylos-Labs/agent-memory-mini/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Xylos-Labs/agent-memory-mini/releases/tag/v0.1.0
