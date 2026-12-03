@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-03
+
 ### Added
 
 - Encrypt the store at rest with `init --encrypt`, `encrypt` and `decrypt` (#122). An encrypted store prompts for a passphrase, or uses `AGENT_MEMORY_PASSPHRASE`; a wrong passphrase errors without changing the file. Stdlib-only construction (PBKDF2-HMAC-SHA256, HMAC counter mode, encrypt-then-MAC), documented in `src/agent_memory/crypto.py`.
@@ -87,7 +89,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Validate that `recall --limit` and `list --limit` are positive integers (#21).
 - Run the test suite in CI on Python 3.10, 3.11, and 3.12 (#22).
 
-[Unreleased]: https://github.com/Xylos-Labs/agent-memory-mini/compare/v0.3.0...main
+[Unreleased]: https://github.com/Xylos-Labs/agent-memory-mini/compare/v0.4.0...main
+[0.4.0]: https://github.com/Xylos-Labs/agent-memory-mini/releases/tag/v0.4.0
 [0.3.0]: https://github.com/Xylos-Labs/agent-memory-mini/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Xylos-Labs/agent-memory-mini/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Xylos-Labs/agent-memory-mini/releases/tag/v0.1.0
