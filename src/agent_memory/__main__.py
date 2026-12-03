@@ -9,6 +9,7 @@ Usage:
   python -m agent_memory sessions
   python -m agent_memory forget a1b2c3d4
   python -m agent_memory resolve login.rate_limit --at 2026-12-12 --scope mobile
+  python -m agent_memory completion bash > ~/.bash_completion.d/agent-memory
 
 Store: JSONL, default .agent-memory/memory.jsonl in the current directory.
 Override with --store PATH or AGENT_MEMORY_STORE.
@@ -142,6 +143,16 @@ def cmd_resolve(args) -> int:
 
 def cmd_init(args) -> int:
     store_path = _store_path(args)
+    if args.force:
+        records = store_mod.load_all(store_path)
+        count = len(records)
+        noun = "note" if count == 1 else "notes"
+        if not args.yes:
+            print(f"Would clear {count} {noun}. Re-run with --yes to clear.")
+            return 0
+        store_mod.write_all(store_path, [])
+        print(f"Cleared {count} {noun}.")
+        return 0
     store_mod.initialize(store_path)
     print(f"Store ready at {store_path}")
     return 0
@@ -254,19 +265,29 @@ def cmd_summary(args) -> int:
 
 
 def cmd_count(args) -> int:
+    if args.days is not None and args.days < 1:
+        print("error: --days must be a positive integer", file=sys.stderr)
+        return 2
     records = store_mod.load_all(_store_path(args))
     if args.session:
         records = [r for r in records if r.get("session") == args.session]
     if args.tag:
         tag = args.tag.lower()
         records = [r for r in records if tag in {t.lower() for t in r.get("tags", [])}]
+    if args.days is not None:
+        records = summary_mod.recent_records(records, args.days)
     print(json.dumps({"count": len(records)}, ensure_ascii=False))
     return 0
 
 
 def cmd_sessions(args) -> int:
     records = store_mod.load_all(_store_path(args))
-    _print_json(summary_mod.count_sessions(records))
+    counts = summary_mod.count_sessions(records)
+    if args.sort == "count":
+        counts = dict(sorted(counts.items(), key=lambda item: (-item[1], item[0])))
+    elif args.sort == "name":
+        counts = dict(sorted(counts.items(), key=lambda item: item[0]))
+    _print_json(counts)
     return 0
 
 
@@ -287,20 +308,65 @@ def cmd_export(args) -> int:
     if args.days is not None and args.days < 1:
         print("error: --days must be a positive integer", file=sys.stderr)
         return 2
+    columns = _parse_export_columns(args)
+    if columns is None:
+        return 2
+    after = before = None
+    if args.after:
+        after = _parse_date(args.after, "--after")
+        if after is None:
+            return 2
+    if args.before:
+        before = _parse_date(args.before, "--before")
+        if before is None:
+            return 2
     records = store_mod.load_all(_store_path(args))
     if args.session:
         records = [r for r in records if r.get("session") == args.session]
     if args.tag:
         records = [r for r in records if args.tag.lower() in r.get("tags", [])]
+    records = _filter_by_tags(records, args.tags)
     if args.days is not None:
         records = summary_mod.recent_records(records, args.days)
+    records = _filter_by_date(records, after, before)
     if args.out:
         with open(args.out, "w", newline="", encoding="utf-8") as out:
-            return _export_records(args, records, out)
-    return _export_records(args, records, sys.stdout)
+            return _export_records(args, records, out, columns)
+    return _export_records(args, records, sys.stdout, columns)
 
 
-def _export_records(args, records, out) -> int:
+EXPORT_COLUMNS = ("id", "timestamp", "session", "text", "tags")
+
+
+def _parse_export_columns(args) -> list | None:
+    """Parse --columns into a deduped column list, or None after printing an error."""
+    if args.columns is None:
+        return list(EXPORT_COLUMNS)
+    if args.format != "csv":
+        print("error: --columns only works with --format csv", file=sys.stderr)
+        return None
+    columns = []
+    for raw_name in args.columns.split(","):
+        name = raw_name.strip()
+        if name not in EXPORT_COLUMNS:
+            valid = ", ".join(EXPORT_COLUMNS)
+            print(
+                f"error: unknown export column {name!r}; valid columns: {valid}",
+                file=sys.stderr,
+            )
+            return None
+        if name not in columns:
+            columns.append(name)
+    return columns
+
+
+def _export_column_value(record, column: str) -> str:
+    if column == "tags":
+        return ";".join(record.get("tags", []))
+    return record.get(column, "")
+
+
+def _export_records(args, records, out, columns) -> int:
     if args.format == "jsonl":
         for record in records:
             print(json.dumps(record, ensure_ascii=False), file=out)
@@ -309,17 +375,9 @@ def _export_records(args, records, out) -> int:
         print(json.dumps(records, ensure_ascii=False, indent=2), file=out)
         return 0
     writer = csv.writer(out)
-    writer.writerow(["id", "timestamp", "session", "text", "tags"])
+    writer.writerow(columns)
     for r in records:
-        writer.writerow(
-            [
-                r.get("id", ""),
-                r.get("timestamp", ""),
-                r.get("session", ""),
-                r.get("text", ""),
-                ";".join(r.get("tags", [])),
-            ]
-        )
+        writer.writerow([_export_column_value(r, column) for column in columns])
     return 0
 
 
@@ -328,6 +386,9 @@ def cmd_show(args) -> int:
     if record is None:
         print(f"error: no unique note with id {args.record_id!r}", file=sys.stderr)
         return 2
+    if getattr(args, "format", "json") == "text":
+        print(record.get("text", ""))
+        return 0
     _print_json(record)
     return 0
 
@@ -373,6 +434,214 @@ def cmd_forget(args) -> int:
     return 2
 
 
+SUPPORTED_SHELLS = ("bash", "zsh")
+
+
+def _iter_subcommands(parser):
+    """Yield (name, subparser, help) for every subcommand, in definition order."""
+    for action in parser._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            for sub_action in action._get_subactions():
+                yield sub_action.dest, action.choices[sub_action.dest], sub_action.help
+
+
+def _subcommand_options(subparser):
+    """Return (flags, value_flags) for one subcommand parser.
+
+    flags lists every option string, with help last; value_flags lists the
+    options that take a value, so completion can stay quiet after them.
+    """
+    flags = []
+    value_flags = []
+    help_flags = []
+    for action in subparser._actions:
+        if not action.option_strings:
+            continue
+        if isinstance(action, argparse._HelpAction):
+            help_flags.extend(action.option_strings)
+            continue
+        flags.extend(action.option_strings)
+        if action.nargs != 0:
+            value_flags.extend(action.option_strings)
+    return flags + help_flags, value_flags
+
+
+def _option_specs(subparser):
+    """Return one dict per option action: strings, help, choices, takes_value."""
+    specs = []
+    help_spec = None
+    for action in subparser._actions:
+        if not action.option_strings:
+            continue
+        spec = {
+            "options": list(action.option_strings),
+            "help": action.help or action.dest,
+            "choices": action.choices if isinstance(action.choices, (list, tuple)) else None,
+            "takes_value": action.nargs != 0,
+            "dest": action.dest,
+        }
+        if isinstance(action, argparse._HelpAction):
+            help_spec = spec
+        else:
+            specs.append(spec)
+    if help_spec is not None:
+        specs.append(help_spec)
+    return specs
+
+
+def _bash_completion(parser) -> str:
+    commands = []
+    cases = []
+    for name, sub, _help in _iter_subcommands(parser):
+        commands.append(name)
+        flags, value_flags = _subcommand_options(sub)
+        cases.append((name, flags, value_flags))
+    global_flags, _ = _subcommand_options(parser)
+    lines = [
+        "# bash completion for agent-memory.",
+        "# Generated by `agent-memory completion bash`.",
+        "# Install: agent-memory completion bash > ~/.bash_completion.d/agent-memory",
+        "_agent_memory() {",
+        "    local cur prev",
+        "    COMPREPLY=()",
+        '    cur="${COMP_WORDS[COMP_CWORD]}"',
+        '    prev="${COMP_WORDS[COMP_CWORD-1]}"',
+        f'    local commands="{" ".join(commands)}"',
+        f'    local global_flags="{" ".join(global_flags)}"',
+        "    if [[ ${COMP_CWORD} -eq 1 ]]; then",
+        '        COMPREPLY=( $(compgen -W "${commands} ${global_flags}" -- "${cur}") )',
+        "        return 0",
+        "    fi",
+        '    local flags=""',
+        '    local value_flags=""',
+        '    case "${COMP_WORDS[1]}" in',
+    ]
+    for name, flags, value_flags in cases:
+        if name == "completion":
+            continue
+        lines.append(f"        {name})")
+        lines.append(f'            flags="{" ".join(flags)}"')
+        lines.append(f'            value_flags="{" ".join(value_flags)}"')
+        lines.append("            ;;")
+    lines.append("        completion)")
+    lines.append("            if [[ ${COMP_CWORD} -eq 2 ]]; then")
+    lines.append(
+        f'                COMPREPLY=( $(compgen -W "{" ".join(SUPPORTED_SHELLS)}" -- "${{cur}}") )'
+    )
+    lines.append("                return 0")
+    lines.append("            fi")
+    lines.append("            return 0")
+    lines.append("            ;;")
+    lines.append("        *)")
+    lines.append("            return 0")
+    lines.append("            ;;")
+    lines.append("    esac")
+    lines.append('    if [[ -n "${value_flags}" ]]; then')
+    lines.append('        case " ${value_flags} " in')
+    lines.append('            *" ${prev} "*)')
+    lines.append("                return 0")
+    lines.append("                ;;")
+    lines.append("        esac")
+    lines.append("    fi")
+    lines.append('    COMPREPLY=( $(compgen -W "${flags}" -- "${cur}") )')
+    lines.append("}")
+    lines.append("complete -F _agent_memory agent-memory")
+    return "\n".join(lines) + "\n"
+
+
+def _zsh_escape(text: str) -> str:
+    """Escape text for a single-quoted _arguments description."""
+    return text.replace("'", "'\\''").replace("[", "(").replace("]", ")")
+
+
+def _zsh_spec(spec) -> str:
+    options = spec["options"]
+    desc = _zsh_escape(str(spec["help"]))
+    if len(options) > 1:
+        head = f"({' '.join(options)}){{{','.join(options)}}}[{desc}]"
+    else:
+        head = f"{options[0]}[{desc}]"
+    if not spec["takes_value"]:
+        return head
+    if spec["choices"]:
+        return f"{head}:{spec['dest']}:({' '.join(spec['choices'])})"
+    if spec["dest"] in ("store", "out"):
+        return f"{head}:{spec['dest']}:_files"
+    return f"{head}:{spec['dest']}:"
+
+
+def _zsh_completion(parser) -> str:
+    commands = []
+    cases = []
+    for name, sub, help_text in _iter_subcommands(parser):
+        commands.append(f"        '{name}:{_zsh_escape(help_text or name)}'")
+        cases.append((name, _option_specs(sub)))
+    global_specs = _option_specs(parser)
+    lines = [
+        "#compdef agent-memory",
+        "# zsh completion for agent-memory.",
+        "# Generated by `agent-memory completion zsh`.",
+        "# Install: agent-memory completion zsh > ~/.zsh/completions/_agent-memory",
+        "",
+        "# The function name uses a hyphen to match the _agent-memory file name,",
+        "# so compinit autoloads it for the agent-memory command.",
+        "_agent-memory() {",
+        "    local context state line",
+        "    local -a commands",
+        "    commands=(",
+        *commands,
+        "    )",
+        "    _arguments -C \\",
+    ]
+    for spec in global_specs:
+        lines.append(f"        '{_zsh_spec(spec)}' \\")
+    lines += [
+        "        '1: :->cmd' \\",
+        "        '*:: :->args'",
+        "    case $state in",
+        "        cmd)",
+        "            _describe -t commands 'command' commands",
+        "            ;;",
+        "        args)",
+        "            case $words[1] in",
+    ]
+    for name, specs in cases:
+        spec_lines = [f"                        '{_zsh_spec(spec)}'" for spec in specs]
+        if name == "completion":
+            spec_lines.append(f"                        '1:shell:({' '.join(SUPPORTED_SHELLS)})'")
+        lines.append(f"                {name})")
+        lines.append("                    _arguments \\")
+        for i, spec_line in enumerate(spec_lines):
+            lines.append(spec_line + (" \\" if i < len(spec_lines) - 1 else ""))
+        lines.append("                    ;;")
+    lines += [
+        "            esac",
+        "            ;;",
+        "    esac",
+        "}",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def generate_completion(parser, shell: str) -> str:
+    """Generate a shell completion script from the argparse parser."""
+    if shell == "bash":
+        return _bash_completion(parser)
+    if shell == "zsh":
+        return _zsh_completion(parser)
+    raise ValueError(f"unsupported shell {shell!r} (supported: {', '.join(SUPPORTED_SHELLS)})")
+
+
+def cmd_completion(args) -> int:
+    try:
+        script = generate_completion(build_parser(), args.shell)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    sys.stdout.write(script)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="agent-memory",
@@ -385,6 +654,12 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser("init", help="Create the memory store.")
+    p.add_argument(
+        "--force",
+        action="store_true",
+        help="Clear all notes in the store (preview only, unless --yes is given).",
+    )
+    p.add_argument("--yes", action="store_true", help="Confirm clearing the store with --force.")
     p.set_defaults(func=cmd_init)
 
     p = sub.add_parser("remember", help="Save a note.")
@@ -475,9 +750,16 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("count", help="Print the number of notes as JSON.")
     p.add_argument("--session", default=None)
     p.add_argument("--tag", default=None, help="Only count notes having this tag.")
+    p.add_argument("--days", type=int, help="Only count notes from the last N days.")
     p.set_defaults(func=cmd_count)
 
     p = sub.add_parser("sessions", help="List sessions and their note counts.")
+    p.add_argument(
+        "--sort",
+        choices=("count", "name"),
+        default=None,
+        help="Order sessions by count (highest first) or name.",
+    )
     p.set_defaults(func=cmd_sessions)
 
     p = sub.add_parser("tags", help="List tags and their note counts.")
@@ -492,14 +774,29 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("export", help="Export notes as CSV or JSONL.")
     p.add_argument("--format", choices=("csv", "jsonl", "json"), default="csv")
+    p.add_argument(
+        "--columns",
+        default=None,
+        help="Comma-separated CSV columns to export, in order "
+        "(default: id,timestamp,session,text,tags). CSV only.",
+    )
     p.add_argument("--out", default=None, help="Write to this file (default: stdout)")
     p.add_argument("--session", default=None)
     p.add_argument("--tag", default=None, help="Only export notes having this tag.")
+    p.add_argument("--tags", default=None, help="Only export notes having all of these tags.")
     p.add_argument("--days", type=int, help="Only export notes from the last N days.")
+    p.add_argument("--after", default=None, help="Only export notes on or after YYYY-MM-DD.")
+    p.add_argument("--before", default=None, help="Only export notes on or before YYYY-MM-DD.")
     p.set_defaults(func=cmd_export)
 
-    p = sub.add_parser("show", help="Print one note as JSON.")
+    p = sub.add_parser("show", help="Print one note.")
     p.add_argument("record_id", help="Note ID or unique ID prefix.")
+    p.add_argument(
+        "--format",
+        choices=("json", "text"),
+        default="json",
+        help="Print the full record as JSON (default) or just the note text.",
+    )
     p.set_defaults(func=cmd_show)
 
     p = sub.add_parser("forget", help="Delete a note by id or bulk-delete with --before.")
@@ -512,6 +809,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--before", default=None, help="Delete notes dated on or before YYYY-MM-DD.")
     p.add_argument("--yes", action="store_true", help="Confirm bulk deletion without prompting.")
     p.set_defaults(func=cmd_forget)
+
+    p = sub.add_parser("completion", help="Print a shell completion script.")
+    p.add_argument("shell", help="Shell to generate completion for (bash or zsh).")
+    p.set_defaults(func=cmd_completion)
 
     return parser
 
