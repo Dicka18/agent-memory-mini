@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Serve the store as an MCP server with `agent-memory mcp`, exposing remember, recall, resolve, list and summary as tools over stdio (#113).
 
+### Changed
+
+- Run the CI test suite on `windows-latest` (Python 3.12) in addition to `ubuntu-latest` (#40).
+
 ## [0.3.0] - 2026-12-03
 
 ### Fixed

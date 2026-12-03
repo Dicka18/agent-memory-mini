@@ -1642,7 +1642,10 @@ printf '%s\\n' "${{COMPREPLY[@]}}"
     return [line for line in result.stdout.splitlines() if line]
 
 
-@pytest.mark.skipif(shutil.which("bash") is None, reason="bash not available")
+@pytest.mark.skipif(
+    sys.platform == "win32" or shutil.which("bash") is None,
+    reason="bash completion check requires a POSIX shell",
+)
 def test_completion_bash_script_completes(tmp_path):
     script = tmp_path / "agent-memory.bash"
     script.write_text(_run(tmp_path, "completion", "bash").stdout, encoding="utf-8")
@@ -1667,7 +1670,10 @@ def test_completion_bash_script_completes(tmp_path):
     assert _bash_complete(script, ["agent-memory", "recall", "--sort", ""]) == []
 
 
-@pytest.mark.skipif(shutil.which("zsh") is None, reason="zsh not available")
+@pytest.mark.skipif(
+    sys.platform == "win32" or shutil.which("zsh") is None,
+    reason="zsh completion check requires a POSIX shell",
+)
 def test_completion_zsh_script_loads(tmp_path):
     script = tmp_path / "_agent-memory"
     script.write_text(_run(tmp_path, "completion", "zsh").stdout, encoding="utf-8")
