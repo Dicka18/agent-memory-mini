@@ -94,6 +94,54 @@ def test_cli_show_missing_store_does_not_create_it(tmp_path):
     assert not (tmp_path / "memory.jsonl").exists()
 
 
+def _write_show_note(tmp_path):
+    note = {
+        "id": "abc12345",
+        "timestamp": "2026-01-01T00:00:00+00:00",
+        "session": "work",
+        "text": "one note",
+        "tags": ["bug"],
+    }
+    store = tmp_path / "memory.jsonl"
+    store.write_text(json.dumps(note) + "\n", encoding="utf-8")
+    return note
+
+
+def test_cli_show_format_text_prints_only_text(tmp_path):
+    _write_show_note(tmp_path)
+    result = _run(tmp_path, "show", "abc12345", "--format", "text")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "one note\n"
+
+
+@pytest.mark.parametrize("format_args", [(), ("--format", "json")], ids=["default", "json"])
+def test_cli_show_format_json_prints_full_record(tmp_path, format_args):
+    note = _write_show_note(tmp_path)
+    result = _run(tmp_path, "show", "abc12345", *format_args)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == note
+
+
+@pytest.mark.parametrize(
+    "format_args",
+    [(), ("--format", "json"), ("--format", "text")],
+    ids=["default", "json", "text"],
+)
+def test_cli_show_unknown_id_fails_with_any_format(tmp_path, format_args):
+    _write_show_note(tmp_path)
+    result = _run(tmp_path, "show", "deadbeef", *format_args)
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert "no unique note with id 'deadbeef'" in result.stderr
+
+
+def test_cli_show_format_bogus_fails(tmp_path):
+    _write_show_note(tmp_path)
+    result = _run(tmp_path, "show", "abc12345", "--format", "bogus")
+    assert result.returncode == 2
+    assert "invalid choice" in result.stderr
+
+
 def test_cli_forget_empty_store(empty_store_dir):
     record_id = "a1b2c3d4"
     r = _run(empty_store_dir, "forget", record_id)
