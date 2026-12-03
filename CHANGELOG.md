@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Filter exported notes by an inclusive UTC date range with `export --after` and `--before` (#95).
 - Filter exported notes by all listed tags with `export --tags` (#94).
 - Print a bash or zsh completion script with `agent-memory completion bash|zsh` (#82).
 

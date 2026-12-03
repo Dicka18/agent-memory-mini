@@ -282,6 +282,15 @@ def cmd_export(args) -> int:
     if args.days is not None and args.days < 1:
         print("error: --days must be a positive integer", file=sys.stderr)
         return 2
+    after = before = None
+    if args.after:
+        after = _parse_date(args.after, "--after")
+        if after is None:
+            return 2
+    if args.before:
+        before = _parse_date(args.before, "--before")
+        if before is None:
+            return 2
     records = store_mod.load_all(_store_path(args))
     if args.session:
         records = [r for r in records if r.get("session") == args.session]
@@ -290,6 +299,7 @@ def cmd_export(args) -> int:
     records = _filter_by_tags(records, args.tags)
     if args.days is not None:
         records = summary_mod.recent_records(records, args.days)
+    records = _filter_by_date(records, after, before)
     if args.out:
         with open(args.out, "w", newline="", encoding="utf-8") as out:
             return _export_records(args, records, out)
@@ -701,6 +711,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--tag", default=None, help="Only export notes having this tag.")
     p.add_argument("--tags", default=None, help="Only export notes having all of these tags.")
     p.add_argument("--days", type=int, help="Only export notes from the last N days.")
+    p.add_argument("--after", default=None, help="Only export notes on or after YYYY-MM-DD.")
+    p.add_argument("--before", default=None, help="Only export notes on or before YYYY-MM-DD.")
     p.set_defaults(func=cmd_export)
 
     p = sub.add_parser("show", help="Print one note as JSON.")
