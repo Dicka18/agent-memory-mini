@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Encrypt the store at rest with `init --encrypt`, `encrypt` and `decrypt` (#122). An encrypted store prompts for a passphrase, or uses `AGENT_MEMORY_PASSPHRASE`; a wrong passphrase errors without changing the file. Stdlib-only construction (PBKDF2-HMAC-SHA256, HMAC counter mode, encrypt-then-MAC), documented in `src/agent_memory/crypto.py`.
 - Manage named per-project stores with `agent-memory workspace add|use|list`; the current workspace's store is used by all commands, config lives in `~/.config/agent-memory/workspaces.json` (#121).
 - Search notes tolerantly with `recall --fuzzy`, so a small typo still matches, and by pattern with `recall --regex`, a case-insensitive regular-expression search over note text (#116).
 - Browse, search, add and delete notes in an interactive terminal UI with `agent-memory tui` (stdlib curses, no new dependency) (#123).
