@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Reject non-positive `--days` on `list` and `summary` with the same error and exit code as `recall` and `export` (#103).
 ### Added
 
 - Document the store file format in STORE.md (#102).

@@ -315,6 +315,20 @@ def test_cli_list_limit_negative_fails(tmp_path):
     assert "--limit must be a positive integer" in r.stderr
 
 
+@pytest.mark.parametrize("days", ["0", "-1"])
+def test_cli_list_rejects_non_positive_days(tmp_path, days):
+    result = _run(tmp_path, "list", "--days", days)
+    assert result.returncode == 2
+    assert result.stderr.strip() == "error: --days must be a positive integer"
+
+
+@pytest.mark.parametrize("days", ["0", "-1"])
+def test_cli_summary_rejects_non_positive_days(tmp_path, days):
+    result = _run(tmp_path, "summary", "--days", days)
+    assert result.returncode == 2
+    assert result.stderr.strip() == "error: --days must be a positive integer"
+
+
 def test_cli_recall_session_filter(tmp_path):
     _run(tmp_path, "remember", "fixed login bug", "--session", "auth")
     _run(tmp_path, "remember", "fixed login bug", "--session", "billing")
