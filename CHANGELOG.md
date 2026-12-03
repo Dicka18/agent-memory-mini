@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Clear the store with `agent-memory init --force --yes`; without `--yes` it previews how many notes would be cleared (#98).
+
 ### Changed
 
 - Enforce ruff formatting in CI (#30).
