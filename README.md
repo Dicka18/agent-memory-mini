@@ -100,6 +100,8 @@ python -m agent_memory export --format jsonl --out notes.jsonl
 python -m agent_memory export --format json --out notes.json
 python -m agent_memory export --tag auth --out auth-tagged.csv
 
+# Export only some CSV columns, in the order given
+python -m agent_memory export --columns text,tags --out slim-notes.csv
 # Export only notes having every listed tag
 python -m agent_memory export --tags bug,auth --out bug-auth.csv
 

@@ -302,6 +302,9 @@ def cmd_export(args) -> int:
     if args.days is not None and args.days < 1:
         print("error: --days must be a positive integer", file=sys.stderr)
         return 2
+    columns = _parse_export_columns(args)
+    if columns is None:
+        return 2
     after = before = None
     if args.after:
         after = _parse_date(args.after, "--after")
@@ -322,11 +325,42 @@ def cmd_export(args) -> int:
     records = _filter_by_date(records, after, before)
     if args.out:
         with open(args.out, "w", newline="", encoding="utf-8") as out:
-            return _export_records(args, records, out)
-    return _export_records(args, records, sys.stdout)
+            return _export_records(args, records, out, columns)
+    return _export_records(args, records, sys.stdout, columns)
 
 
-def _export_records(args, records, out) -> int:
+EXPORT_COLUMNS = ("id", "timestamp", "session", "text", "tags")
+
+
+def _parse_export_columns(args) -> list | None:
+    """Parse --columns into a deduped column list, or None after printing an error."""
+    if args.columns is None:
+        return list(EXPORT_COLUMNS)
+    if args.format != "csv":
+        print("error: --columns only works with --format csv", file=sys.stderr)
+        return None
+    columns = []
+    for raw_name in args.columns.split(","):
+        name = raw_name.strip()
+        if name not in EXPORT_COLUMNS:
+            valid = ", ".join(EXPORT_COLUMNS)
+            print(
+                f"error: unknown export column {name!r}; valid columns: {valid}",
+                file=sys.stderr,
+            )
+            return None
+        if name not in columns:
+            columns.append(name)
+    return columns
+
+
+def _export_column_value(record, column: str) -> str:
+    if column == "tags":
+        return ";".join(record.get("tags", []))
+    return record.get(column, "")
+
+
+def _export_records(args, records, out, columns) -> int:
     if args.format == "jsonl":
         for record in records:
             print(json.dumps(record, ensure_ascii=False), file=out)
@@ -335,17 +369,9 @@ def _export_records(args, records, out) -> int:
         print(json.dumps(records, ensure_ascii=False, indent=2), file=out)
         return 0
     writer = csv.writer(out)
-    writer.writerow(["id", "timestamp", "session", "text", "tags"])
+    writer.writerow(columns)
     for r in records:
-        writer.writerow(
-            [
-                r.get("id", ""),
-                r.get("timestamp", ""),
-                r.get("session", ""),
-                r.get("text", ""),
-                ";".join(r.get("tags", [])),
-            ]
-        )
+        writer.writerow([_export_column_value(r, column) for column in columns])
     return 0
 
 
@@ -742,6 +768,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("export", help="Export notes as CSV or JSONL.")
     p.add_argument("--format", choices=("csv", "jsonl", "json"), default="csv")
+    p.add_argument(
+        "--columns",
+        default=None,
+        help="Comma-separated CSV columns to export, in order "
+        "(default: id,timestamp,session,text,tags). CSV only.",
+    )
     p.add_argument("--out", default=None, help="Write to this file (default: stdout)")
     p.add_argument("--session", default=None)
     p.add_argument("--tag", default=None, help="Only export notes having this tag.")

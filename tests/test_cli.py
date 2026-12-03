@@ -723,6 +723,54 @@ def test_cli_export_tag_filter(tmp_path):
     ]
 
 
+def test_cli_export_columns_subset(tmp_path):
+    _run(tmp_path, "remember", "fixed login bug", "--tags", "bug,auth", "--session", "work")
+    out = tmp_path / "slim.csv"
+    r = _run(tmp_path, "export", "--columns", "text,tags", "--out", str(out))
+    assert r.returncode == 0, r.stderr
+    rows = list(csv.reader(out.read_text(encoding="utf-8").splitlines()))
+    assert rows[0] == ["text", "tags"]
+    assert rows[1] == ["fixed login bug", "auth;bug"]
+
+
+def test_cli_export_columns_reordered(tmp_path):
+    _run(tmp_path, "remember", "fixed login bug", "--tags", "bug,auth", "--session", "work")
+    out = tmp_path / "reordered.csv"
+    r = _run(tmp_path, "export", "--columns", "tags,text,id", "--out", str(out))
+    assert r.returncode == 0, r.stderr
+    rows = list(csv.reader(out.read_text(encoding="utf-8").splitlines()))
+    assert rows[0] == ["tags", "text", "id"]
+    assert rows[1][0] == "auth;bug"
+    assert rows[1][1] == "fixed login bug"
+    assert rows[1][2]
+
+
+def test_cli_export_columns_repeated_written_once(tmp_path):
+    _run(tmp_path, "remember", "fixed login bug", "--tags", "bug,auth")
+    out = tmp_path / "deduped.csv"
+    r = _run(tmp_path, "export", "--columns", "text,text,id", "--out", str(out))
+    assert r.returncode == 0, r.stderr
+    rows = list(csv.reader(out.read_text(encoding="utf-8").splitlines()))
+    assert rows[0] == ["text", "id"]
+    assert rows[1][0] == "fixed login bug"
+
+
+def test_cli_export_columns_unknown(tmp_path):
+    _run(tmp_path, "remember", "fixed login bug", "--tags", "bug,auth")
+    result = _run(tmp_path, "export", "--columns", "text,note")
+    assert result.returncode == 2
+    assert "unknown export column 'note'" in result.stderr
+    assert "valid columns: id, timestamp, session, text, tags" in result.stderr
+
+
+@pytest.mark.parametrize("fmt", ["jsonl", "json"])
+def test_cli_export_columns_rejects_non_csv_format(tmp_path, fmt):
+    _run(tmp_path, "remember", "fixed login bug", "--tags", "bug,auth")
+    result = _run(tmp_path, "export", "--columns", "text", "--format", fmt)
+    assert result.returncode == 2
+    assert "--columns only works with --format csv" in result.stderr
+
+
 def test_cli_export_tags_filter(tmp_path):
     now = datetime.now(timezone.utc)
     _run(tmp_path, "remember", "fixed login bug", "--tags", "bug,auth")
