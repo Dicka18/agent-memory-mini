@@ -19,6 +19,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Weight recall results by recency as well as keyword count, so a recent note can outrank an older note with one more keyword hit (#117).
 - Check decision notes for contradictions with `agent-memory conflicts <policy_key>`, listing each conflicting pair with both source ids and the overlap window, ignoring superseded notes (#124).
 
+### Changed
+
+- Run the CI test suite on `windows-latest` (Python 3.12) in addition to `ubuntu-latest` (#40).
+
 ## [0.3.0] - 2026-12-03
 
 ### Fixed
