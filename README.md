@@ -29,10 +29,19 @@ pip install -e ".[dev]"
 # Create the store (optional: `remember` creates it on first use)
 python -m agent_memory init
 
+# Clear all notes: preview first, then confirm (plain `init` never deletes notes)
+python -m agent_memory init --force
+python -m agent_memory init --force --yes
+
 # Save a note
 python -m agent_memory remember "fixed login bug" --tags bug,auth
 # {"id": "a1b2c3d4", "timestamp": "...", "session": "default",
 #  "text": "fixed login bug", "tags": ["auth", "bug"]}
+
+# Read one note back by id (full record as JSON), or just its text
+python -m agent_memory show a1b2c3d4
+python -m agent_memory show a1b2c3d4 --format text
+# fixed login bug
 
 # Read a note from standard input or assign a UTC date
 printf '%s\n' "login review notes" | python -m agent_memory remember --stdin --tags auth --session auth
@@ -53,6 +62,13 @@ python -m agent_memory list --reverse   # oldest first
 
 # List sessions and their note counts
 python -m agent_memory sessions
+python -m agent_memory sessions --sort count   # most notes first, ties by name
+python -m agent_memory sessions --sort name    # alphabetical
+
+# Count notes, or only recent ones in one session or tag
+python -m agent_memory count
+python -m agent_memory count --days 7
+python -m agent_memory count --session auth --tag bug
 
 # Recall within one session or tag only
 python -m agent_memory recall "login" --session auth
@@ -74,12 +90,20 @@ python -m agent_memory export --session auth --out auth-notes.csv
 # Export only notes from the last 30 days
 python -m agent_memory export --days 30 --out recent-notes.csv
 
+# Export only notes from one month, using an inclusive UTC date range
+python -m agent_memory export --after 2026-11-01 --before 2026-11-30 --out november.csv
+
 # Preserve record fields, including the tags array, as JSON Lines
 python -m agent_memory export --format jsonl --out notes.jsonl
 
 # Export a JSON array, or filter exported notes by tag
 python -m agent_memory export --format json --out notes.json
 python -m agent_memory export --tag auth --out auth-tagged.csv
+
+# Export only some CSV columns, in the order given
+python -m agent_memory export --columns text,tags --out slim-notes.csv
+# Export only notes having every listed tag
+python -m agent_memory export --tags bug,auth --out bug-auth.csv
 
 # Counts only, no invented content
 python -m agent_memory summary --days 7
@@ -109,9 +133,20 @@ python -m agent_memory resolve login.rate_limit --at 2026-12-11 --scope mobile
 python -m agent_memory resolve login.rate_limit --at 2026-12-12 --scope mobile
 ```
 
+## Shell completion
+
+Tab-complete subcommands and flags in bash and zsh:
+
+```bash
+agent-memory completion bash > ~/.bash_completion.d/agent-memory
+agent-memory completion zsh > ~/.zsh/completions/_agent-memory
+```
+
+For zsh, make sure `~/.zsh/completions` is on your `fpath` before `compinit` runs, for example by adding `fpath=(~/.zsh/completions $fpath)` to `~/.zshrc`, then restart the shell. Only bash and zsh are supported; any other shell name prints an error and exits with code 2.
+
 ## How it works
 
-**Store.** Default `.agent-memory/memory.jsonl` in the current directory. Override with `--store PATH` or `AGENT_MEMORY_STORE`. Each record has `id`, `timestamp`, `session`, `text`, `tags`. See [STORE.md](STORE.md) for the full file format.
+**Store.** Default `.agent-memory/memory.jsonl` in the current directory. Override with `--store PATH` or `AGENT_MEMORY_STORE`. Each record has `id`, `timestamp`, `session`, `text`, `tags`. See [STORE.md](STORE.md) for the full file format. `init --force` without `--yes` only previews how many notes would be cleared; add `--yes` to clear them. Plain `init` never deletes notes.
 
 **List date range.** `--after` and `--before` include their boundary dates, using each note's UTC day. Use either flag alone or both together; they combine with the other filters before `--limit` and `--reverse`.
 

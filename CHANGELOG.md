@@ -9,6 +9,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - Document the store file format in STORE.md (#102).
+- Choose CSV columns and their order with `export --columns` (#101).
+- Sort `sessions` output by count or name with `--sort` (#99).
+- Clear the store with `agent-memory init --force --yes`; without `--yes` it previews how many notes would be cleared (#98).
+- Count only recent notes with `count --days` (#97).
+- Print just the note text with `agent-memory show --format text` (#96).
+- Filter exported notes by an inclusive UTC date range with `export --after` and `--before` (#95).
+- Filter exported notes by all listed tags with `export --tags` (#94).
+- Print a bash or zsh completion script with `agent-memory completion bash|zsh` (#82).
 
 ### Changed
 
