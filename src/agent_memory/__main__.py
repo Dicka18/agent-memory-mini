@@ -213,6 +213,9 @@ def cmd_list(args) -> int:
     if not _validate_limit(args.limit):
         print("error: --limit must be a positive integer", file=sys.stderr)
         return 2
+    if args.days is not None and args.days < 1:
+        print("error: --days must be a positive integer", file=sys.stderr)
+        return 2
     after = before = None
     if args.after:
         after = _parse_date(args.after, "--after")
@@ -237,6 +240,9 @@ def cmd_list(args) -> int:
 
 
 def cmd_summary(args) -> int:
+    if args.days is not None and args.days < 1:
+        print("error: --days must be a positive integer", file=sys.stderr)
+        return 2
     if args.top is not None and args.top < 1:
         print("error: --top must be a positive integer", file=sys.stderr)
         return 2
