@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Document the store file format in STORE.md (#102).
+
 ### Changed
 
 - Enforce ruff formatting in CI (#30).
