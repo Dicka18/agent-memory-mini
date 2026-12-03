@@ -287,6 +287,7 @@ def cmd_export(args) -> int:
         records = [r for r in records if r.get("session") == args.session]
     if args.tag:
         records = [r for r in records if args.tag.lower() in r.get("tags", [])]
+    records = _filter_by_tags(records, args.tags)
     if args.days is not None:
         records = summary_mod.recent_records(records, args.days)
     if args.out:
@@ -698,6 +699,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out", default=None, help="Write to this file (default: stdout)")
     p.add_argument("--session", default=None)
     p.add_argument("--tag", default=None, help="Only export notes having this tag.")
+    p.add_argument("--tags", default=None, help="Only export notes having all of these tags.")
     p.add_argument("--days", type=int, help="Only export notes from the last N days.")
     p.set_defaults(func=cmd_export)
 

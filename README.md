@@ -81,6 +81,9 @@ python -m agent_memory export --format jsonl --out notes.jsonl
 python -m agent_memory export --format json --out notes.json
 python -m agent_memory export --tag auth --out auth-tagged.csv
 
+# Export only notes having every listed tag
+python -m agent_memory export --tags bug,auth --out bug-auth.csv
+
 # Counts only, no invented content
 python -m agent_memory summary --days 7
 python -m agent_memory summary --session auth
