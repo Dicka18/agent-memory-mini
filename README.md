@@ -153,7 +153,37 @@ agent-memory mcp
 # JSON-RPC 2.0 on stdio; tools: remember, recall, resolve, list, summary
 ```
 
-Point the client at `agent-memory mcp` (or `python -m agent_memory mcp`). It uses the same store as the CLI: pass `--store PATH` before `mcp`, or set `AGENT_MEMORY_STORE`. Each tool mirrors its CLI command and returns the same JSON. Stdlib only, no new dependency.
+Point the client at `agent-memory mcp` (or `python -m agent_memory mcp`). It uses the same store as the CLI: pass `--store PATH` before `mcp`, or set `AGENT_MEMORY_STORE`. Each tool mirrors its CLI command and returns the same JSON. Stdlib only, no new dependency. MCP is an open standard, so any MCP client works, not just Claude:
+
+```bash
+# Claude Code
+claude mcp add agent-memory -- agent-memory mcp
+```
+
+```json
+// Claude Desktop (~/.config/Claude/claude_desktop_config.json), Cursor (.cursor/mcp.json),
+// Gemini CLI (~/.gemini/settings.json): under "mcpServers"
+{
+  "mcpServers": {
+    "agent-memory": {
+      "command": "agent-memory",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+```json
+// VS Code (.vscode/mcp.json): under "servers"
+{
+  "servers": {
+    "agent-memory": {
+      "command": "agent-memory",
+      "args": ["mcp"]
+    }
+  }
+}
+```
 
 ## How it works
 
