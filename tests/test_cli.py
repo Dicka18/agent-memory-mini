@@ -185,6 +185,45 @@ def test_cli_init_is_idempotent_without_losing_data(tmp_path):
     assert store.read_bytes() == content
 
 
+def test_cli_init_force_without_yes_previews_and_clears_nothing(tmp_path):
+    store = tmp_path / "memory.jsonl"
+    _run(tmp_path, "init")
+    _run(tmp_path, "remember", "first note")
+    _run(tmp_path, "remember", "second note")
+    content = store.read_bytes()
+
+    result = _run(tmp_path, "init", "--force")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "Would clear 2 notes. Re-run with --yes to clear."
+    assert store.read_bytes() == content
+
+
+def test_cli_init_force_yes_clears_store(tmp_path):
+    store = tmp_path / "memory.jsonl"
+    _run(tmp_path, "init")
+    _run(tmp_path, "remember", "first note")
+    _run(tmp_path, "remember", "second note")
+
+    result = _run(tmp_path, "init", "--force", "--yes")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "Cleared 2 notes."
+    assert store.read_text(encoding="utf-8") == ""
+    assert json.loads(_run(tmp_path, "list").stdout) == []
+
+
+def test_cli_init_force_yes_empty_store_clears_zero(empty_store_dir):
+    store = empty_store_dir / "memory.jsonl"
+
+    result = _run(empty_store_dir, "init", "--force", "--yes")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "Cleared 0 notes."
+    assert store.is_file()
+    assert store.read_text(encoding="utf-8") == ""
+
+
 def test_cli_remember_recall_forget(tmp_path):
     r = _run(tmp_path, "remember", "fixed login bug", "--tags", "bug,auth")
     assert r.returncode == 0, r.stderr

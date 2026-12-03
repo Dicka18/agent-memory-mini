@@ -143,6 +143,16 @@ def cmd_resolve(args) -> int:
 
 def cmd_init(args) -> int:
     store_path = _store_path(args)
+    if args.force:
+        records = store_mod.load_all(store_path)
+        count = len(records)
+        noun = "note" if count == 1 else "notes"
+        if not args.yes:
+            print(f"Would clear {count} {noun}. Re-run with --yes to clear.")
+            return 0
+        store_mod.write_all(store_path, [])
+        print(f"Cleared {count} {noun}.")
+        return 0
     store_mod.initialize(store_path)
     print(f"Store ready at {store_path}")
     return 0
@@ -607,6 +617,12 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser("init", help="Create the memory store.")
+    p.add_argument(
+        "--force",
+        action="store_true",
+        help="Clear all notes in the store (preview only, unless --yes is given).",
+    )
+    p.add_argument("--yes", action="store_true", help="Confirm clearing the store with --force.")
     p.set_defaults(func=cmd_init)
 
     p = sub.add_parser("remember", help="Save a note.")

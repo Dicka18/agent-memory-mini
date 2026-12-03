@@ -29,6 +29,10 @@ pip install -e ".[dev]"
 # Create the store (optional: `remember` creates it on first use)
 python -m agent_memory init
 
+# Clear all notes: preview first, then confirm (plain `init` never deletes notes)
+python -m agent_memory init --force
+python -m agent_memory init --force --yes
+
 # Save a note
 python -m agent_memory remember "fixed login bug" --tags bug,auth
 # {"id": "a1b2c3d4", "timestamp": "...", "session": "default",
@@ -138,7 +142,7 @@ For zsh, make sure `~/.zsh/completions` is on your `fpath` before `compinit` run
 
 ## How it works
 
-**Store.** Default `.agent-memory/memory.jsonl` in the current directory. Override with `--store PATH` or `AGENT_MEMORY_STORE`. Each record has `id`, `timestamp`, `session`, `text`, `tags`.
+**Store.** Default `.agent-memory/memory.jsonl` in the current directory. Override with `--store PATH` or `AGENT_MEMORY_STORE`. Each record has `id`, `timestamp`, `session`, `text`, `tags`. `init --force` without `--yes` only previews how many notes would be cleared; add `--yes` to clear them. Plain `init` never deletes notes.
 
 **List date range.** `--after` and `--before` include their boundary dates, using each note's UTC day. Use either flag alone or both together; they combine with the other filters before `--limit` and `--reverse`.
 
