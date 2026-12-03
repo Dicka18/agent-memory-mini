@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Print a bash or zsh completion script with `agent-memory completion bash|zsh` (#82).
+
 ### Changed
 
 - Enforce ruff formatting in CI (#30).

@@ -109,6 +109,17 @@ python -m agent_memory resolve login.rate_limit --at 2026-12-11 --scope mobile
 python -m agent_memory resolve login.rate_limit --at 2026-12-12 --scope mobile
 ```
 
+## Shell completion
+
+Tab-complete subcommands and flags in bash and zsh:
+
+```bash
+agent-memory completion bash > ~/.bash_completion.d/agent-memory
+agent-memory completion zsh > ~/.zsh/completions/_agent-memory
+```
+
+For zsh, make sure `~/.zsh/completions` is on your `fpath` before `compinit` runs, for example by adding `fpath=(~/.zsh/completions $fpath)` to `~/.zshrc`, then restart the shell. Only bash and zsh are supported; any other shell name prints an error and exits with code 2.
+
 ## How it works
 
 **Store.** Default `.agent-memory/memory.jsonl` in the current directory. Override with `--store PATH` or `AGENT_MEMORY_STORE`. Each record has `id`, `timestamp`, `session`, `text`, `tags`.
