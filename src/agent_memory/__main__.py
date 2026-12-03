@@ -249,12 +249,17 @@ def cmd_summary(args) -> int:
 
 
 def cmd_count(args) -> int:
+    if args.days is not None and args.days < 1:
+        print("error: --days must be a positive integer", file=sys.stderr)
+        return 2
     records = store_mod.load_all(_store_path(args))
     if args.session:
         records = [r for r in records if r.get("session") == args.session]
     if args.tag:
         tag = args.tag.lower()
         records = [r for r in records if tag in {t.lower() for t in r.get("tags", [])}]
+    if args.days is not None:
+        records = summary_mod.recent_records(records, args.days)
     print(json.dumps({"count": len(records)}, ensure_ascii=False))
     return 0
 
@@ -692,6 +697,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("count", help="Print the number of notes as JSON.")
     p.add_argument("--session", default=None)
     p.add_argument("--tag", default=None, help="Only count notes having this tag.")
+    p.add_argument("--days", type=int, help="Only count notes from the last N days.")
     p.set_defaults(func=cmd_count)
 
     p = sub.add_parser("sessions", help="List sessions and their note counts.")
