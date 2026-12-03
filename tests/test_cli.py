@@ -531,6 +531,81 @@ def test_cli_export_tag_filter(tmp_path):
     ]
 
 
+def test_cli_export_tags_filter(tmp_path):
+    now = datetime.now(timezone.utc)
+    _run(tmp_path, "remember", "fixed login bug", "--tags", "bug,auth")
+    _run(tmp_path, "remember", "login page copy", "--tags", "copy,auth")
+    _run(tmp_path, "remember", "auth outage", "--tags", "auth,outage", "--session", "ops")
+    _run(
+        tmp_path,
+        "remember",
+        "old auth bug",
+        "--tags",
+        "bug,auth",
+        "--date",
+        (now - timedelta(days=40)).isoformat(),
+    )
+    out = tmp_path / "exported.jsonl"
+
+    # --tags alone: only notes having both tags, case-insensitive.
+    r = _run(tmp_path, "export", "--format", "jsonl", "--tags", "Bug,Auth", "--out", str(out))
+    assert r.returncode == 0, r.stderr
+    assert [json.loads(line)["text"] for line in out.read_text().splitlines()] == [
+        "fixed login bug",
+        "old auth bug",
+    ]
+
+    # --tags combined with --session.
+    r = _run(
+        tmp_path,
+        "export",
+        "--format",
+        "jsonl",
+        "--tags",
+        "auth",
+        "--session",
+        "ops",
+        "--out",
+        str(out),
+    )
+    assert r.returncode == 0, r.stderr
+    assert [json.loads(line)["text"] for line in out.read_text().splitlines()] == ["auth outage"]
+
+    # --tags combined with --tag: a note must match both.
+    r = _run(
+        tmp_path,
+        "export",
+        "--format",
+        "jsonl",
+        "--tags",
+        "bug,auth",
+        "--tag",
+        "copy",
+        "--out",
+        str(out),
+    )
+    assert r.returncode == 0, r.stderr
+    assert out.read_text().strip() == ""
+
+    # --tags combined with --days.
+    r = _run(
+        tmp_path,
+        "export",
+        "--format",
+        "jsonl",
+        "--tags",
+        "bug,auth",
+        "--days",
+        "30",
+        "--out",
+        str(out),
+    )
+    assert r.returncode == 0, r.stderr
+    assert [json.loads(line)["text"] for line in out.read_text().splitlines()] == [
+        "fixed login bug",
+    ]
+
+
 def test_cli_summary_counts(tmp_path):
     _run(tmp_path, "remember", "a", "--tags", "bug")
     _run(tmp_path, "remember", "b", "--tags", "bug")
