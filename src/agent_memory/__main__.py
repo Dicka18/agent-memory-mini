@@ -276,7 +276,12 @@ def cmd_count(args) -> int:
 
 def cmd_sessions(args) -> int:
     records = store_mod.load_all(_store_path(args))
-    _print_json(summary_mod.count_sessions(records))
+    counts = summary_mod.count_sessions(records)
+    if args.sort == "count":
+        counts = dict(sorted(counts.items(), key=lambda item: (-item[1], item[0])))
+    elif args.sort == "name":
+        counts = dict(sorted(counts.items(), key=lambda item: item[0]))
+    _print_json(counts)
     return 0
 
 
@@ -717,6 +722,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_count)
 
     p = sub.add_parser("sessions", help="List sessions and their note counts.")
+    p.add_argument(
+        "--sort",
+        choices=("count", "name"),
+        default=None,
+        help="Order sessions by count (highest first) or name.",
+    )
     p.set_defaults(func=cmd_sessions)
 
     p = sub.add_parser("tags", help="List tags and their note counts.")

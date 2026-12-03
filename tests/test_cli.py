@@ -1000,6 +1000,47 @@ def test_cli_sessions_empty_store(empty_store_dir):
     assert json.loads(result.stdout) == {}
 
 
+def test_cli_sessions_sort_options_and_default(tmp_path):
+    for note, session in [
+        ("first zeta note", "zeta"),
+        ("first alpha note", "alpha"),
+        ("first mid note", "mid"),
+        ("second mid note", "mid"),
+    ]:
+        saved = _run(tmp_path, "remember", note, "--session", session)
+        assert saved.returncode == 0, saved.stderr
+
+    default_res = _run(tmp_path, "sessions")
+    assert default_res.returncode == 0, default_res.stderr
+    assert list(json.loads(default_res.stdout).items()) == [
+        ("mid", 2),
+        ("zeta", 1),
+        ("alpha", 1),
+    ]
+
+    count_res = _run(tmp_path, "sessions", "--sort", "count")
+    assert count_res.returncode == 0, count_res.stderr
+    assert list(json.loads(count_res.stdout).items()) == [
+        ("mid", 2),
+        ("alpha", 1),
+        ("zeta", 1),
+    ]
+
+    name_res = _run(tmp_path, "sessions", "--sort", "name")
+    assert name_res.returncode == 0, name_res.stderr
+    assert list(json.loads(name_res.stdout).items()) == [
+        ("alpha", 1),
+        ("mid", 2),
+        ("zeta", 1),
+    ]
+
+
+def test_cli_sessions_sort_invalid_choice_fails(tmp_path):
+    result = _run(tmp_path, "sessions", "--sort", "bogus")
+    assert result.returncode == 2
+    assert "invalid choice" in result.stderr
+
+
 def test_cli_tags_lists_most_used_first(tmp_path):
     _run(tmp_path, "remember", "fixed login bug", "--tags", "bug,auth")
     _run(tmp_path, "remember", "login page copy", "--tags", "copy,auth")
