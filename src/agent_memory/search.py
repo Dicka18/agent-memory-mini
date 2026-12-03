@@ -1,5 +1,11 @@
 """Keyword, fuzzy, regex and exact phrase recall: simple, explainable, no embeddings.
 
+Score = number of query tokens found in text + tags, plus a recency bonus.
+The bonus starts at 2 points for a note from today and halves every 30 days
+(1 at 30 days, 0.5 at 60 days, 0.25 at 90 days), so a recent note can outrank
+an older note with one more keyword hit, while keyword matches still decide
+between notes of a similar age. Ties break by file order (newest stored
+first). Empty query returns newest first.
 Score = number of query tokens found in text + tags.
 Ties break by recency (newest first). Empty query returns newest first.
 
@@ -10,18 +16,60 @@ expression over note text only, ignoring case.
 """
 
 import re
+from datetime import datetime, timezone
 
 _TOKEN = re.compile(r"[a-z0-9]+")
+
+RECENCY_HALF_LIFE_DAYS = 30
+RECENCY_MAX_BONUS = 2.0
 
 
 def tokens(text: str) -> list:
     return _TOKEN.findall((text or "").lower())
 
 
-def score_record(record: dict, query_tokens: list) -> int:
+def _record_time(record: dict) -> datetime | None:
+    """Note time from `timestamp`, falling back to `recorded_at`.
+
+    Naive timestamps are read as UTC. Returns None when neither field parses.
+    """
+    for field in ("timestamp", "recorded_at"):
+        raw = record.get(field)
+        if not raw:
+            continue
+        try:
+            parsed = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed
+    return None
+
+
+def recency_bonus(record: dict, now: datetime | None = None) -> float:
+    """Recency bonus for one record: up to 2 points, halving every 30 days.
+
+    A note dated in the future counts as new. A record without a usable
+    timestamp gets no bonus, so it ranks on keyword hits alone.
+    """
+    noted_at = _record_time(record)
+    if noted_at is None:
+        return 0.0
+    now = now or datetime.now(timezone.utc)
+    age_days = max(0.0, (now - noted_at).total_seconds() / 86400)
+    return RECENCY_MAX_BONUS * 0.5 ** (age_days / RECENCY_HALF_LIFE_DAYS)
+
+
+def keyword_score(record: dict, query_tokens: list) -> int:
+    """Number of query tokens found in the record text or tags."""
     haystack = " ".join([record.get("text", ""), " ".join(record.get("tags", []))])
     hay = set(tokens(haystack))
     return sum(1 for t in query_tokens if t in hay)
+
+
+def score_record(record: dict, query_tokens: list, now: datetime | None = None) -> float:
+    return keyword_score(record, query_tokens) + recency_bonus(record, now)
 
 
 def edit_distance(a: str, b: str) -> int:
@@ -88,11 +136,14 @@ def recall(
     exact: bool = False,
     fuzzy: bool = False,
     regex: bool = False,
+    now: datetime | None = None,
 ) -> list:
     """Return up to `limit` records.
 
     sort="score": best score first, newest first on ties (default).
     sort="recency": newest first, ignoring score.
+    Keyword scores add a recency bonus: 2 points for a note from today,
+    halving every 30 days.
     exact=True: match a case-insensitive phrase in text only. All matches have
     equal scores, so both sort modes return newest first.
     fuzzy=True: match query tokens tolerantly, so a small typo still matches.
@@ -104,16 +155,24 @@ def recall(
     query_tokens = tokens(query)
     phrase = query.casefold() if exact else ""
     pattern = compile_regex(query) if regex else None
+    now = now or datetime.now(timezone.utc)
     scored = []
     for i, r in enumerate(records):
+        score: float = 0.0
         if exact:
             score = int(phrase in r.get("text", "").casefold())
         elif regex:
             score = int(pattern is not None and pattern.search(r.get("text", "")) is not None)
         elif fuzzy:
             score = fuzzy_score_record(r, query_tokens) if query_tokens else 0
+        elif query_tokens:
+            # A record only matches on keyword hits; the recency bonus
+            # ranks matches, it never turns a non-match into one.
+            if keyword_score(r, query_tokens) == 0:
+                continue
+            score = score_record(r, query_tokens, now)
         else:
-            score = score_record(r, query_tokens) if query_tokens else 0
+            score = 0
         scored.append((score, i, r))
     # Keep only matches when there is a query; empty query lists newest.
     if query_tokens or exact or regex:
