@@ -53,6 +53,8 @@ python -m agent_memory list --reverse   # oldest first
 
 # List sessions and their note counts
 python -m agent_memory sessions
+python -m agent_memory sessions --sort count   # most notes first, ties by name
+python -m agent_memory sessions --sort name    # alphabetical
 
 # Recall within one session or tag only
 python -m agent_memory recall "login" --session auth
