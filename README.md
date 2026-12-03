@@ -84,6 +84,9 @@ python -m agent_memory export --format jsonl --out notes.jsonl
 python -m agent_memory export --format json --out notes.json
 python -m agent_memory export --tag auth --out auth-tagged.csv
 
+# Export only notes having every listed tag
+python -m agent_memory export --tags bug,auth --out bug-auth.csv
+
 # Counts only, no invented content
 python -m agent_memory summary --days 7
 python -m agent_memory summary --session auth
@@ -111,6 +114,17 @@ python -m agent_memory resolve login.rate_limit --at 2026-12-11 --scope mobile
 # Ask what the limit was for mobile on Dec 12 (answer: 3, change now effective)
 python -m agent_memory resolve login.rate_limit --at 2026-12-12 --scope mobile
 ```
+
+## Shell completion
+
+Tab-complete subcommands and flags in bash and zsh:
+
+```bash
+agent-memory completion bash > ~/.bash_completion.d/agent-memory
+agent-memory completion zsh > ~/.zsh/completions/_agent-memory
+```
+
+For zsh, make sure `~/.zsh/completions` is on your `fpath` before `compinit` runs, for example by adding `fpath=(~/.zsh/completions $fpath)` to `~/.zshrc`, then restart the shell. Only bash and zsh are supported; any other shell name prints an error and exits with code 2.
 
 ## How it works
 

@@ -1,7 +1,10 @@
 """CLI tests: run as a subprocess exactly as a user would."""
 
+import argparse
 import csv
 import json
+import shlex
+import shutil
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
@@ -9,6 +12,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from agent_memory import __version__
+from agent_memory.__main__ import build_parser
 
 
 def _run(tmp_path, *args, store_path=None, input_text=None):
@@ -626,6 +630,81 @@ def test_cli_export_tag_filter(tmp_path):
     assert "fixed login bug" in rows[1]
     out = tmp_path / "bugs.jsonl"
     r = _run(tmp_path, "export", "--format", "jsonl", "--tag", "Bug", "--out", str(out))
+    assert r.returncode == 0, r.stderr
+    assert [json.loads(line)["text"] for line in out.read_text().splitlines()] == [
+        "fixed login bug",
+    ]
+
+
+def test_cli_export_tags_filter(tmp_path):
+    now = datetime.now(timezone.utc)
+    _run(tmp_path, "remember", "fixed login bug", "--tags", "bug,auth")
+    _run(tmp_path, "remember", "login page copy", "--tags", "copy,auth")
+    _run(tmp_path, "remember", "auth outage", "--tags", "auth,outage", "--session", "ops")
+    _run(
+        tmp_path,
+        "remember",
+        "old auth bug",
+        "--tags",
+        "bug,auth",
+        "--date",
+        (now - timedelta(days=40)).isoformat(),
+    )
+    out = tmp_path / "exported.jsonl"
+
+    # --tags alone: only notes having both tags, case-insensitive.
+    r = _run(tmp_path, "export", "--format", "jsonl", "--tags", "Bug,Auth", "--out", str(out))
+    assert r.returncode == 0, r.stderr
+    assert [json.loads(line)["text"] for line in out.read_text().splitlines()] == [
+        "fixed login bug",
+        "old auth bug",
+    ]
+
+    # --tags combined with --session.
+    r = _run(
+        tmp_path,
+        "export",
+        "--format",
+        "jsonl",
+        "--tags",
+        "auth",
+        "--session",
+        "ops",
+        "--out",
+        str(out),
+    )
+    assert r.returncode == 0, r.stderr
+    assert [json.loads(line)["text"] for line in out.read_text().splitlines()] == ["auth outage"]
+
+    # --tags combined with --tag: a note must match both.
+    r = _run(
+        tmp_path,
+        "export",
+        "--format",
+        "jsonl",
+        "--tags",
+        "bug,auth",
+        "--tag",
+        "copy",
+        "--out",
+        str(out),
+    )
+    assert r.returncode == 0, r.stderr
+    assert out.read_text().strip() == ""
+
+    # --tags combined with --days.
+    r = _run(
+        tmp_path,
+        "export",
+        "--format",
+        "jsonl",
+        "--tags",
+        "bug,auth",
+        "--days",
+        "30",
+        "--out",
+        str(out),
+    )
     assert r.returncode == 0, r.stderr
     assert [json.loads(line)["text"] for line in out.read_text().splitlines()] == [
         "fixed login bug",
@@ -1261,3 +1340,111 @@ def test_cli_resolve_round_trip(tmp_path):
     out = json.loads(result.stdout)
     assert out["status"] == "resolved"
     assert out["value"] == "5"
+
+
+def _parser_commands():
+    """Map each subcommand name to its option strings, from the live parser."""
+    commands = {}
+    for action in build_parser()._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            for name, sub in action.choices.items():
+                flags = set()
+                for opt in sub._actions:
+                    flags.update(opt.option_strings)
+                commands[name] = flags
+    return commands
+
+
+@pytest.mark.parametrize("shell", ["bash", "zsh"])
+def test_completion_script_contains_commands_and_flags(tmp_path, shell):
+    result = _run(tmp_path, "completion", shell)
+    assert result.returncode == 0, result.stderr
+    assert "agent-memory" in result.stdout
+    for name, flags in _parser_commands().items():
+        assert name in result.stdout, f"{name} missing from {shell} completion"
+        long_flags = [flag for flag in flags if flag.startswith("--")]
+        assert long_flags, f"{name} has no long flags to check"
+        assert any(flag in result.stdout for flag in long_flags), (
+            f"no flag for {name} in {shell} completion"
+        )
+
+
+@pytest.mark.parametrize("shell", ["fish", "powershell", ""])
+def test_completion_unsupported_shell(tmp_path, shell):
+    result = _run(tmp_path, "completion", shell)
+    assert result.returncode == 2
+    assert "unsupported shell" in result.stderr
+    assert "bash" in result.stderr
+    assert "zsh" in result.stderr
+
+
+def test_completion_requires_shell_argument(tmp_path):
+    result = _run(tmp_path, "completion")
+    assert result.returncode == 2
+    assert "shell" in result.stderr
+
+
+def _bash_complete(script_path, words):
+    """Run the bash completion function for one fake command line."""
+    quoted = " ".join(shlex.quote(word) for word in words)
+    snippet = f"""
+source {shlex.quote(str(script_path))}
+COMP_WORDS=({quoted})
+COMP_CWORD=$((${{#COMP_WORDS[@]}} - 1))
+COMPREPLY=()
+_agent_memory
+printf '%s\\n' "${{COMPREPLY[@]}}"
+"""
+    result = subprocess.run(["bash", "-c", snippet], capture_output=True, text=True, check=False)
+    assert result.returncode == 0, result.stderr
+    return [line for line in result.stdout.splitlines() if line]
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="bash not available")
+def test_completion_bash_script_completes(tmp_path):
+    script = tmp_path / "agent-memory.bash"
+    script.write_text(_run(tmp_path, "completion", "bash").stdout, encoding="utf-8")
+
+    first_word = _bash_complete(script, ["agent-memory", ""])
+    for name in _parser_commands():
+        assert name in first_word, f"{name} not completed as first word"
+    assert "--store" in first_word
+
+    remember_flags = _bash_complete(script, ["agent-memory", "remember", "--"])
+    for flag in ("--tags", "--session", "--stdin", "--date", "--policy-key"):
+        assert flag in remember_flags, f"{flag} not completed for remember"
+
+    recall_flags = _bash_complete(script, ["agent-memory", "recall", "--"])
+    for flag in ("--limit", "--sort", "--exact", "--days"):
+        assert flag in recall_flags, f"{flag} not completed for recall"
+
+    shells = _bash_complete(script, ["agent-memory", "completion", ""])
+    assert shells == ["bash", "zsh"]
+
+    assert _bash_complete(script, ["agent-memory", "remember", "--tags", ""]) == []
+    assert _bash_complete(script, ["agent-memory", "recall", "--sort", ""]) == []
+
+
+@pytest.mark.skipif(shutil.which("zsh") is None, reason="zsh not available")
+def test_completion_zsh_script_loads(tmp_path):
+    script = tmp_path / "_agent-memory"
+    script.write_text(_run(tmp_path, "completion", "zsh").stdout, encoding="utf-8")
+
+    syntax = subprocess.run(["zsh", "-n", str(script)], capture_output=True, text=True, check=False)
+    assert syntax.returncode == 0, syntax.stderr
+
+    check = subprocess.run(
+        [
+            "zsh",
+            "-fc",
+            f"fpath=({tmp_path} $fpath); autoload -Uz compinit; "
+            f"compinit -u -d {tmp_path}/.zcompdump; whence -w _agent-memory; "
+            "_agent-memory 2>/dev/null; typeset -f _agent-memory",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert check.returncode == 0, check.stderr
+    assert "_agent-memory: function" in check.stdout
+    assert "_describe -t commands" in check.stdout
