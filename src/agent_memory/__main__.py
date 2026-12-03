@@ -322,6 +322,9 @@ def cmd_show(args) -> int:
     if record is None:
         print(f"error: no unique note with id {args.record_id!r}", file=sys.stderr)
         return 2
+    if getattr(args, "format", "json") == "text":
+        print(record.get("text", ""))
+        return 0
     _print_json(record)
     return 0
 
@@ -492,8 +495,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--days", type=int, help="Only export notes from the last N days.")
     p.set_defaults(func=cmd_export)
 
-    p = sub.add_parser("show", help="Print one note as JSON.")
+    p = sub.add_parser("show", help="Print one note.")
     p.add_argument("record_id", help="Note ID or unique ID prefix.")
+    p.add_argument(
+        "--format",
+        choices=("json", "text"),
+        default="json",
+        help="Print the full record as JSON (default) or just the note text.",
+    )
     p.set_defaults(func=cmd_show)
 
     p = sub.add_parser("forget", help="Delete a note by id or bulk-delete with --before.")

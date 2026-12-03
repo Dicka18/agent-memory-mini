@@ -34,6 +34,11 @@ python -m agent_memory remember "fixed login bug" --tags bug,auth
 # {"id": "a1b2c3d4", "timestamp": "...", "session": "default",
 #  "text": "fixed login bug", "tags": ["auth", "bug"]}
 
+# Read one note back by id (full record as JSON), or just its text
+python -m agent_memory show a1b2c3d4
+python -m agent_memory show a1b2c3d4 --format text
+# fixed login bug
+
 # Read a note from standard input or assign a UTC date
 printf '%s\n' "login review notes" | python -m agent_memory remember --stdin --tags auth --session auth
 python -m agent_memory remember "login rollout" --date 2026-11-25 --tags auth --session auth
