@@ -498,6 +498,107 @@ def test_cli_export_days(tmp_path, fmt, filters, expected):
         assert [r["text"] for r in json.loads(listed.stdout)] == expected
 
 
+@pytest.mark.parametrize("fmt", ["csv", "jsonl", "json"])
+@pytest.mark.parametrize(
+    "filters, expected",
+    [
+        (["--after", "2026-11-01", "--before", "2026-11-30"], ["lower", "upper"]),
+        (["--after", "2026-11-15"], ["upper", "after"]),
+        (["--before", "2026-11-15"], ["before", "lower"]),
+        (["--after", "2026-12-01", "--before", "2026-11-01"], []),
+        (["--after", "2026-11-01", "--before", "2026-11-30", "--tag", "bug"], ["lower"]),
+    ],
+)
+def test_cli_export_date_filters_use_inclusive_utc_days(tmp_path, fmt, filters, expected):
+    notes = [
+        {
+            "id": record_id,
+            "text": record_id,
+            "timestamp": timestamp,
+            "session": session,
+            "tags": tags,
+        }
+        for record_id, timestamp, session, tags in [
+            ("before", "2026-11-01T00:30:00+01:00", "work", ["bug"]),
+            ("lower", "2026-10-31T23:30:00-01:00", "work", ["bug"]),
+            ("upper", "2026-12-01T00:30:00+01:00", "home", ["idea"]),
+            ("after", "2026-11-30T23:30:00-01:00", "work", ["bug"]),
+        ]
+    ]
+    (tmp_path / "memory.jsonl").write_text(
+        "".join(json.dumps(note) + "\n" for note in notes), encoding="utf-8"
+    )
+
+    result = _run(tmp_path, "export", "--format", fmt, *filters)
+    assert result.returncode == 0, result.stderr
+    if fmt == "csv":
+        records = list(csv.DictReader(result.stdout.splitlines()))
+    elif fmt == "jsonl":
+        records = [json.loads(line) for line in result.stdout.splitlines()]
+    else:
+        records = json.loads(result.stdout)
+    assert [r["text"] for r in records] == expected
+
+
+@pytest.mark.parametrize("fmt", ["csv", "jsonl", "json"])
+def test_cli_export_date_filters_combine_with_session_days_and_tag(tmp_path, fmt):
+    now = datetime.now(timezone.utc)
+    for age, session, tag, note in [
+        (40, "work", "bug", "old work bug"),
+        (20, "work", "bug", "in range work bug"),
+        (10, "home", "bug", "in range home bug"),
+        (5, "work", "idea", "in range work idea"),
+    ]:
+        written = _run(
+            tmp_path,
+            "remember",
+            note,
+            "--session",
+            session,
+            "--tags",
+            tag,
+            "--date",
+            (now - timedelta(days=age)).isoformat(),
+        )
+        assert written.returncode == 0, written.stderr
+
+    result = _run(
+        tmp_path,
+        "export",
+        "--after",
+        (now - timedelta(days=30)).date().isoformat(),
+        "--before",
+        (now - timedelta(days=7)).date().isoformat(),
+        "--days",
+        "30",
+        "--session",
+        "work",
+        "--tag",
+        "bug",
+        "--format",
+        fmt,
+    )
+    assert result.returncode == 0, result.stderr
+    if fmt == "csv":
+        records = list(csv.DictReader(result.stdout.splitlines()))
+    elif fmt == "jsonl":
+        records = [json.loads(line) for line in result.stdout.splitlines()]
+    else:
+        records = json.loads(result.stdout)
+    assert [r["text"] for r in records] == ["in range work bug"]
+
+
+@pytest.mark.parametrize("flag", ["--after", "--before"])
+@pytest.mark.parametrize("value", ["banana", "2026-02-30"])
+def test_cli_export_invalid_date_fails(tmp_path, flag, value):
+    out = tmp_path / "notes.csv"
+    out.write_text("keep this", encoding="utf-8")
+    result = _run(tmp_path, "export", flag, value, "--out", str(out))
+    assert result.returncode == 2
+    assert f"{flag} must be a YYYY-MM-DD date" in result.stderr
+    assert out.read_text(encoding="utf-8") == "keep this"
+
+
 @pytest.mark.parametrize("days", ["0", "-1"])
 def test_cli_export_days_rejects_nonpositive_values(tmp_path, days):
     out = tmp_path / "notes.json"
