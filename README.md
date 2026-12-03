@@ -34,6 +34,11 @@ python -m agent_memory remember "fixed login bug" --tags bug,auth
 # {"id": "a1b2c3d4", "timestamp": "...", "session": "default",
 #  "text": "fixed login bug", "tags": ["auth", "bug"]}
 
+# Read one note back by id (full record as JSON), or just its text
+python -m agent_memory show a1b2c3d4
+python -m agent_memory show a1b2c3d4 --format text
+# fixed login bug
+
 # Read a note from standard input or assign a UTC date
 printf '%s\n' "login review notes" | python -m agent_memory remember --stdin --tags auth --session auth
 python -m agent_memory remember "login rollout" --date 2026-11-25 --tags auth --session auth
@@ -79,12 +84,18 @@ python -m agent_memory export --session auth --out auth-notes.csv
 # Export only notes from the last 30 days
 python -m agent_memory export --days 30 --out recent-notes.csv
 
+# Export only notes from one month, using an inclusive UTC date range
+python -m agent_memory export --after 2026-11-01 --before 2026-11-30 --out november.csv
+
 # Preserve record fields, including the tags array, as JSON Lines
 python -m agent_memory export --format jsonl --out notes.jsonl
 
 # Export a JSON array, or filter exported notes by tag
 python -m agent_memory export --format json --out notes.json
 python -m agent_memory export --tag auth --out auth-tagged.csv
+
+# Export only notes having every listed tag
+python -m agent_memory export --tags bug,auth --out bug-auth.csv
 
 # Counts only, no invented content
 python -m agent_memory summary --days 7
@@ -113,6 +124,17 @@ python -m agent_memory resolve login.rate_limit --at 2026-12-11 --scope mobile
 # Ask what the limit was for mobile on Dec 12 (answer: 3, change now effective)
 python -m agent_memory resolve login.rate_limit --at 2026-12-12 --scope mobile
 ```
+
+## Shell completion
+
+Tab-complete subcommands and flags in bash and zsh:
+
+```bash
+agent-memory completion bash > ~/.bash_completion.d/agent-memory
+agent-memory completion zsh > ~/.zsh/completions/_agent-memory
+```
+
+For zsh, make sure `~/.zsh/completions` is on your `fpath` before `compinit` runs, for example by adding `fpath=(~/.zsh/completions $fpath)` to `~/.zshrc`, then restart the shell. Only bash and zsh are supported; any other shell name prints an error and exits with code 2.
 
 ## How it works
 
