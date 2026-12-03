@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Document the store file format in STORE.md (#102).
 - Choose CSV columns and their order with `export --columns` (#101).
 - Sort `sessions` output by count or name with `--sort` (#99).
 - Clear the store with `agent-memory init --force --yes`; without `--yes` it previews how many notes would be cleared (#98).

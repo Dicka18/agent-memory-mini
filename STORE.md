@@ -1,0 +1,72 @@
+# Store file format
+
+The store is one plain JSONL file. That file is the whole memory: no server, no database, no API key. You can read it with `cat`, search it with `grep`, copy it to back it up, or hand-edit it in any text editor.
+
+## Location
+
+Default path, relative to the current directory:
+
+```
+.agent-memory/memory.jsonl
+```
+
+Override it in this order of precedence:
+
+1. `--store PATH` on the command line (wins over everything else).
+2. The `AGENT_MEMORY_STORE` environment variable.
+3. The default path above.
+
+`agent-memory init` creates the store directory and an empty store file if they are missing. `remember` also creates them on first use. If the file does not exist, the store is empty.
+
+## One JSON object per line
+
+Each line is one complete JSON object, written in UTF-8 with a trailing newline. Non-ASCII text is written as-is, not escaped. A record never spans more than one line, and a line never holds more than one record. Blank lines are skipped when the store is read.
+
+Example, a plain note:
+
+```json
+{"id": "a1b2c3d4", "timestamp": "2026-11-29T11:30:00+00:00", "recorded_at": "2026-11-29T11:30:00+00:00", "session": "default", "text": "fixed login bug", "tags": ["auth", "bug"]}
+```
+
+Example, a decision note (see `resolve` in the README):
+
+```json
+{"id": "e5f6a7b8", "timestamp": "2026-12-12T00:00:00+00:00", "recorded_at": "2026-12-11T09:00:00+00:00", "session": "default", "text": "3", "tags": [], "policy_key": "login.rate_limit", "scope": "mobile", "effective_from": "2026-12-12T00:00:00+00:00"}
+```
+
+## Record fields
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | string | Required. 8 lowercase hex characters, from `secrets.token_hex(4)`. Unique per record. `show` and `forget` accept a unique prefix of it. |
+| `timestamp` | string | Required. ISO 8601 date-time with a UTC offset, for example `2026-11-29T11:30:00+00:00`. This is when the note is about. It defaults to `recorded_at`; `remember --date` backdates only this field, never `recorded_at`. |
+| `recorded_at` | string | Required. ISO 8601 date-time with a UTC offset. This is when the note was actually stored, always set to the current UTC time. It is never backdated. |
+| `session` | string | Required. Defaults to `"default"`; an empty value falls back to `"default"`. |
+| `text` | string | Required. The note itself, or the decision value for a decision note. Must be non-empty after trimming whitespace; empty text is rejected. |
+| `tags` | array of strings | Required, may be empty. Tag strings are trimmed, lowercased, deduplicated, and sorted. Empty entries are dropped. |
+| `policy_key` | string | Decision notes only. Which decision this note is about, for example `login.rate_limit`. Plain notes omit it, and `resolve` ignores notes without it. |
+| `scope` | string | Decision notes only. Lowercase, defaults to `"all"`, which means the decision applies everywhere. Other values name one app, for example `mobile` or `web`. |
+| `effective_from` | string | Decision notes only. ISO 8601 date-time with a UTC offset: when the decision takes effect. Defaults to `recorded_at`. |
+| `valid_until` | string | Decision notes only, optional. ISO 8601 date-time with a UTC offset: the decision applies while the queried time is before it. When absent, the decision never expires. |
+| `supersedes` | string | Decision notes only, optional. The `id` of the note this decision replaces. |
+
+Decision fields are stored only when a note is recorded with `--policy-key`. The other decision flags (`--scope`, `--effective-from`, `--valid-until`, `--supersedes`) need `--policy-key` and are rejected without it. `--effective-from` and `--valid-until` accept an ISO 8601 date-time or a `YYYY-MM-DD` date, which means midnight UTC. `--supersedes` must match an existing note by id or unique prefix, and the stored value is that note's full id.
+
+Older notes written before `recorded_at` existed may lack that field. `resolve` treats their `timestamp` as the recorded time in that case.
+
+## Bad lines
+
+A line that is not valid JSON makes the whole store fail to load: loading stops with an error and no records are returned, so every command that reads the store fails until the line is fixed. There is no partial load and no skipped bad line. Loading checks only that each line is valid JSON, not the field types or values, so a well-formed line with a wrong field type still loads.
+
+To fix a bad line, open the file, find the line the error points to, and either correct the JSON or delete the line. Keep a backup copy of the file before editing, so a mistake can be undone.
+
+## Hand-editing
+
+Hand-editing is allowed. Keep these rules so the file stays readable by the tool:
+
+- One valid JSON object per line, each line ending with a newline.
+- Keep `id` values unique, 8 lowercase hex characters.
+- Keep `timestamp`, `recorded_at`, `effective_from`, and `valid_until` as ISO 8601 date-times with a UTC offset.
+- Keep `text` non-empty and `tags` lowercase, sorted, and unique.
+- Do not change what `recorded_at` means: it is when the note was stored, not when it takes effect. Use `timestamp` or `effective_from` for that.
+- Do not add fields the tool does not know: unknown fields are kept on load and written back unchanged, but no command reads them.
