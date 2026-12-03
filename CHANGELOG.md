@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Count only recent notes with `count --days` (#97).
+
 ### Changed
 
 - Enforce ruff formatting in CI (#30).

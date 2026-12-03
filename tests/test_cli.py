@@ -916,6 +916,58 @@ def test_cli_count_session_and_tag_filters(tmp_path):
     assert json.loads(result.stdout) == {"count": 0}
 
 
+def _count_days_store(tmp_path):
+    now = datetime.now(timezone.utc)
+    rows = [
+        ("recent work bug", 1, "work", ["bug"]),
+        ("older work bug", 10, "work", ["bug"]),
+        ("recent home note", 3, "home", []),
+    ]
+    notes = [
+        {
+            "text": text,
+            "timestamp": (now - timedelta(days=age)).isoformat(),
+            "session": session,
+            "tags": tags,
+        }
+        for text, age, session, tags in rows
+    ]
+    (tmp_path / "memory.jsonl").write_text(
+        "".join(json.dumps(note) + "\n" for note in notes), encoding="utf-8"
+    )
+
+
+def test_cli_count_days(tmp_path):
+    _count_days_store(tmp_path)
+
+    result = _run(tmp_path, "count", "--days", "7")
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {"count": 2}
+
+
+def test_cli_count_days_combines_with_session_and_tag(tmp_path):
+    _count_days_store(tmp_path)
+
+    result = _run(tmp_path, "count", "--days", "7", "--session", "work", "--tag", "bug")
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {"count": 1}
+
+    result = _run(tmp_path, "count", "--days", "7", "--session", "home")
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {"count": 1}
+
+    result = _run(tmp_path, "count", "--days", "30", "--session", "work", "--tag", "bug")
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {"count": 2}
+
+
+@pytest.mark.parametrize("days", ["0", "-1"])
+def test_cli_count_days_rejects_nonpositive_values(tmp_path, days):
+    result = _run(tmp_path, "count", "--days", days)
+    assert result.returncode == 2
+    assert result.stderr.strip() == "error: --days must be a positive integer"
+
+
 def _login_decision_store(tmp_path):
     """Store file for the login-limit scenarios: limit 5 for all apps, and a
     notice received Dec 10 that makes the mobile limit 3 from Dec 12."""
