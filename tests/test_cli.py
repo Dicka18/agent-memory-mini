@@ -769,6 +769,8 @@ def test_cli_export_columns_rejects_non_csv_format(tmp_path, fmt):
     result = _run(tmp_path, "export", "--columns", "text", "--format", fmt)
     assert result.returncode == 2
     assert "--columns only works with --format csv" in result.stderr
+
+
 def test_cli_export_tags_filter(tmp_path):
     now = datetime.now(timezone.utc)
     _run(tmp_path, "remember", "fixed login bug", "--tags", "bug,auth")
