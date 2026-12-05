@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Delete notes by tag with `forget --tag <tag>`: without `--yes` it previews how many notes would be deleted, with `--yes` it deletes them and prints the count; a record id and `--tag` (or `--tag` and `--before`) together fail with a clear error (#11).
 - Warn on `remember` when the same text (case-insensitive, trimmed) was already saved in the last 24 hours: a warning with the existing note id and timestamp goes to stderr and the note is still saved; `--no-duplicate-check` skips the warning (#7).
 - Print `summary` as Markdown headings and bullet lists with `--format markdown`; the default output stays JSON (#10).
 - Match recall keywords by prefix: a query word of at least 3 letters matches words it starts (`log` finds `login`, `logout` and `logs`), with an exact match ranking above a prefix match at an equal score; shorter words must match exactly (#6).
