@@ -13,6 +13,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Import notes from a JSONL file with `agent-memory import <file>`; valid records are appended with fresh ids, keeping their text, tags and session, while invalid lines are reported by line number on stderr and skipped (#5).
 - Print `recall`, `list`, or `summary` results as single-line JSON with `--json`; the default output stays indented (#13).
 
+### Fixed
+
+- Normalize tags on remember: mixed-case and spaced tags are lowercased, stripped, deduplicated and sorted, empty tags are dropped, and notes stored before this change are read back normalized too, so `recall`, `list`, `export`, `tags` and `summary` all agree on one spelling (#59).
+
 ## [0.4.0] - 2026-12-03
 
 ### Added

@@ -409,7 +409,8 @@ def cmd_recall(args) -> int:
     if args.session:
         records = [r for r in records if r.get("session") == args.session]
     if args.tag:
-        records = [r for r in records if args.tag.lower() in r.get("tags", [])]
+        tag = args.tag.strip().lower()
+        records = [r for r in records if tag in {t.lower() for t in r.get("tags", [])}]
     records = summary_mod.filter_by_tags(records, args.tags)
     if args.days is not None:
         records = summary_mod.recent_records(records, args.days)
@@ -451,7 +452,8 @@ def cmd_list(args) -> int:
     if args.session:
         records = [r for r in records if r.get("session") == args.session]
     if args.tag:
-        records = [r for r in records if args.tag.lower() in r.get("tags", [])]
+        tag = args.tag.strip().lower()
+        records = [r for r in records if tag in {t.lower() for t in r.get("tags", [])}]
     records = summary_mod.filter_by_tags(records, args.tags)
     if args.days is not None:
         records = summary_mod.recent_records(records, args.days)
@@ -487,7 +489,7 @@ def cmd_count(args) -> int:
     if args.session:
         records = [r for r in records if r.get("session") == args.session]
     if args.tag:
-        tag = args.tag.lower()
+        tag = args.tag.strip().lower()
         records = [r for r in records if tag in {t.lower() for t in r.get("tags", [])}]
     if args.days is not None:
         records = summary_mod.recent_records(records, args.days)
@@ -542,7 +544,8 @@ def cmd_export(args) -> int:
     if args.session:
         records = [r for r in records if r.get("session") == args.session]
     if args.tag:
-        records = [r for r in records if args.tag.lower() in r.get("tags", [])]
+        tag = args.tag.strip().lower()
+        records = [r for r in records if tag in {t.lower() for t in r.get("tags", [])}]
     records = summary_mod.filter_by_tags(records, args.tags)
     if args.days is not None:
         records = summary_mod.recent_records(records, args.days)
