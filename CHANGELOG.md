@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Match recall keywords by prefix: a query word of at least 3 letters matches words it starts (`log` finds `login`, `logout` and `logs`), with an exact match ranking above a prefix match at an equal score; shorter words must match exactly (#6).
 - Import notes from a JSONL file with `agent-memory import <file>`; valid records are appended with fresh ids, keeping their text, tags and session, while invalid lines are reported by line number on stderr and skipped (#5).
 - Print `recall`, `list`, or `summary` results as single-line JSON with `--json`; the default output stays indented (#13).
+- Set the default store and session with a config file, `.agent-memory/config.json` in the project directory or `~/.config/agent-memory/config.json` globally (override with `AGENT_MEMORY_CONFIG`); `--store` / `--session` beat the config, which beats the defaults, and invalid JSON fails with a clear error and exit code 2 (#12).
 - Update a note by id (or unique prefix) with `edit <id> --text ... --tags ...`; at least one of `--text` and `--tags` is required, and the id and timestamp are kept (#8).
 
 ### Fixed
