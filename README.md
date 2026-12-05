@@ -163,6 +163,9 @@ python -m agent_memory forget a1b2 --dry-run
 # Delete by id (or unique prefix)
 python -m agent_memory forget a1b2c3d4
 
+# Preview deleting every note in one session, then confirm it
+python -m agent_memory forget --session old
+python -m agent_memory forget --session old --yes
 # Update a note's text and/or tags by id (or unique prefix); id and timestamp are kept
 python -m agent_memory edit a1b2c3d4 --text "fixed login bug properly"
 python -m agent_memory edit a1b2 --tags bug,auth
