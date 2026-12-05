@@ -236,6 +236,26 @@ def _print_json(obj, *, single_line: bool = False) -> None:
     print(json.dumps(obj, indent=None if single_line else 2, ensure_ascii=False))
 
 
+def _print_json_out(obj, *, single_line: bool = False, out: str | None = None) -> int:
+    """Print *obj* as JSON; when *out* is given, write the same text to that file too.
+
+    The file holds the exact JSON that is printed. Parent directories of
+    *out* are created when needed. Returns 0, or 2 after printing a clear
+    error when the file cannot be written.
+    """
+    text = json.dumps(obj, indent=None if single_line else 2, ensure_ascii=False)
+    if out is not None:
+        try:
+            target = Path(out)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text + "\n", encoding="utf-8")
+        except OSError as exc:
+            print(f"error: cannot write {out}: {exc}", file=sys.stderr)
+            return 2
+    print(text)
+    return 0
+
+
 def _short_text(text: str, limit: int = 60) -> str:
     """One line of *text*, truncated, for a commit message."""
     single = " ".join((text or "").split())
@@ -538,8 +558,7 @@ def cmd_recall(args) -> int:
     except re.error as exc:
         print(f"error: invalid regex {args.query!r}: {exc}", file=sys.stderr)
         return 2
-    _print_json(results, single_line=args.json)
-    return 0
+    return _print_json_out(results, single_line=args.json, out=args.out)
 
 
 def cmd_list(args) -> int:
@@ -591,8 +610,7 @@ def cmd_summary(args) -> int:
     if args.format == "markdown":
         print(summary_mod.render_markdown(result), end="")
         return 0
-    _print_json(result, single_line=args.json)
-    return 0
+    return _print_json_out(result, single_line=args.json, out=args.out)
 
 
 def cmd_count(args) -> int:
@@ -1383,6 +1401,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Order results by score (default) or recency.",
     )
     p.add_argument("--json", action="store_true", help="Print the JSON result on one line.")
+    p.add_argument(
+        "--out",
+        default=None,
+        help="Also write the printed JSON to this file (parent directories are created).",
+    )
     p.set_defaults(func=cmd_recall)
 
     p = sub.add_parser("list", help="List newest notes.")
@@ -1419,6 +1442,11 @@ def build_parser() -> argparse.ArgumentParser:
         "and bullet lists (ignores --json).",
     )
     p.add_argument("--json", action="store_true", help="Print the JSON result on one line.")
+    p.add_argument(
+        "--out",
+        default=None,
+        help="Also write the printed JSON to this file (parent directories are created).",
+    )
     p.set_defaults(func=cmd_summary)
 
     p = sub.add_parser("count", help="Print the number of notes as JSON.")
