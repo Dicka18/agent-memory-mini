@@ -44,6 +44,13 @@ python -m agent_memory remember "fixed login bug" --tags bug,auth
 # Tags are normalized on remember: lowercased, stripped of surrounding
 # whitespace, deduplicated and sorted, so --tags " Bug , AUTH ,bug" stores ["auth", "bug"].
 
+# Saving the same text again within 24 hours prints a warning to stderr
+# with the existing note id and when it was saved, but the note is still
+# saved. Pass --no-duplicate-check to skip the warning. The comparison is
+# exact text, case-insensitive, after trimming.
+python -m agent_memory remember "fixed login bug" --tags bug
+# warning: duplicate of a1b2c3d4 saved at 2026-12-05T02:00:00+00:00 (2 hours ago)
+
 # Read one note back by id (full record as JSON), or just its text
 python -m agent_memory show a1b2c3d4
 python -m agent_memory show a1b2c3d4 --format text
